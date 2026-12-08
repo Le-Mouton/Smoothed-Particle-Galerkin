@@ -73,6 +73,11 @@ struct ParticleSet {
   std::vector<uint8_t> rkDegenerate; // par particule : 1 si M n'était pas inversible
                                      // (trop peu de voisins) -> repli de Shepard
 
+  // Masse diagonale de SPG (étape 2), "somme des lignes" de la matrice de masse
+  // lissée : Aᵀ mRS = Pᵀ (rho0 V0). C'est la masse d'inertie à utiliser dans
+  // l'équation du mouvement en déplacement lissé. [kg] (en 2D : kg/m)
+  std::vector<double> mRS;
+
   double dx = 0.0; // espacement initial entre particules [m]
 
   int size() const { return static_cast<int>(x.size()); }

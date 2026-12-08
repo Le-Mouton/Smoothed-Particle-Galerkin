@@ -81,6 +81,8 @@ set(SPG_SOURCES
   src/Solver.cpp
   src/VtkWriter.cpp
   src/RKShape.cpp
+  src/Smoothing.cpp
+  src/Elasticity.cpp
 )
 
 # Options communes (dimension, Eigen, OpenMP, avertissements)
@@ -99,9 +101,11 @@ endfunction()
 
 # Tests unitaires (sans interface graphique) : ctest --test-dir build
 enable_testing()
-function(spg_add_test name dim)
-  add_executable(${name} tests/test_rk.cpp src/Particles.cpp src/Geometry.cpp
-                 src/Neighbors.cpp src/RKShape.cpp)
+# Un exécutable de test = un fichier tests/<nom>.cpp, compilé en 2D et en 3D
+function(spg_add_test name source dim)
+  add_executable(${name} ${source} src/Particles.cpp src/Geometry.cpp
+                 src/Neighbors.cpp src/RKShape.cpp src/Smoothing.cpp
+                 src/Elasticity.cpp)
   spg_setup(${name} ${dim})
   add_test(NAME ${name} COMMAND ${name})
 endfunction()
@@ -122,9 +126,13 @@ endfunction()
 
 if(SPG_DIM STREQUAL "2" OR SPG_DIM STREQUAL "both")
   spg_add_executable(spg2d 2)
-  spg_add_test(test_rk_2d 2)
+  spg_add_test(test_rk_2d tests/test_rk.cpp 2)
+  spg_add_test(test_smoothing_2d tests/test_smoothing.cpp 2)
+  spg_add_test(test_elasticity_2d tests/test_elasticity.cpp 2)
 endif()
 if(SPG_DIM STREQUAL "3" OR SPG_DIM STREQUAL "both")
   spg_add_executable(spg3d 3)
-  spg_add_test(test_rk_3d 3)
+  spg_add_test(test_rk_3d tests/test_rk.cpp 3)
+  spg_add_test(test_smoothing_3d tests/test_smoothing.cpp 3)
+  spg_add_test(test_elasticity_3d tests/test_elasticity.cpp 3)
 endif()

@@ -45,6 +45,10 @@ Modes de test sans interaction :
 ```bash
 ./build/spg3d --batch                    # sans fenêtre : 200 pas + export VTK
 ./build/spg3d --demo docs/capture.png    # avec fenêtre : 300 pas, export, capture, puis sortie
+./build/spg2d --demo-psi docs/etape1_psi.png          # étape 1 : poids Psi_J
+./build/spg2d --demo-lissage docs/etape2_lissage.png  # étape 2 : damier, P u, A u
+./build/spg2d --demo-elasticite docs/etape3_dni_vs_spg.png  # étape 3 : modes propres et poutre, DNI vs SPG
+./build/spg2d --check-elasticite          # étape 3 : exécute le panneau « Elasticite statique » (contrôle)
 ```
 
 Les résultats sont écrits dans `output/` (relatif au dossier depuis lequel on lance) :
@@ -57,11 +61,15 @@ donne l'animation ; filtre conseillé : *Point Gaussian* pour voir les particule
 ctest --test-dir build --output-on-failure
 ```
 
-Lance `test_rk_2d` et `test_rk_3d` (fonctions de forme RK : reproduction linéaire, gradients,
-ordre de convergence). Les explications de chaque étape du modèle sont dans
+Lance `test_rk_2d`/`3d` (fonctions de forme RK : reproduction linéaire, gradients, ordre de
+convergence) et `test_smoothing_2d`/`3d` (lissage A = P P, masse, solveurs, atténuation, temps
+de calcul ; environ 15 s en 3D) et `test_elasticity_2d`/`3d` (élasticité statique : damier,
+patch test, spectre, poutre de Timoshenko ; 8 s en Release, environ 1 min 30 en Debug). Les explications de chaque étape du modèle sont dans
 [`docs/etapes/`](docs/etapes/) :
 
 - [Étape 1 : fonctions de forme RK](docs/etapes/01_fonctions_de_forme.md)
+- [Étape 2 : lissage du déplacement (matrice A) et masse](docs/etapes/02_lissage_et_masse.md)
+- [Étape 3 : élasticité statique, modes parasites, DNI contre SPG](docs/etapes/03_elasticite_statique.md)
 
 ## L'interface
 
@@ -72,6 +80,8 @@ ordre de convergence). Les explications de chaque étape du modèle sont dans
 | Conditions limites | encastrer / imposer une vitesse sur une tranche `coord < min + tol` (ou `> max - tol`) ; vitesse initiale ; gravité ; mur rigide |
 | Simulation | `dt` (avec bouton `0.3 × dt critique`), `t final`, Lancer / Pause / Un pas / Réinitialiser |
 | Sortie VTK | export automatique tous les Δt, **Exporter maintenant**, capture d'écran |
+| Lissage SPG (étape 2) | solveur de A, champs test u, P u, A u, A⁻¹ u |
+| Élasticité statique (étape 3) | nuage séparé : patch test, poutre de Timoshenko (2D) ou carré libre ; DNI / SPG ; **Résoudre** (σ_xx, von Mises, \|u\|, erreur) ; **Spectre** puis curseur sur le n° de mode |
 | Visualisation | voisins d'une particule (choisie par numéro ou par clic) |
 
 Les champs affichés (|u|, von Mises, epsp, damage, bcType, vitesse) s'activent dans la fenêtre
@@ -88,6 +98,9 @@ src/
                   + fonctions de forme psi / dpsi alignées sur les voisins
   Kernel.hpp      noyau B-spline cubique phi et son gradient
   RKShape.*       fonctions de forme RK (reproduction linéaire) et leurs gradients
+  Smoothing.*     lissage SPG : P, A = P P, solveur (BiCGSTAB ou LU), masse m_RS
+  Elasticity.*    élasticité linéaire statique (étape 3) : C, B, rigidité K (DNI), système
+                  SPG, conditions aux limites, spectre, poutre de Timoshenko
   Material.hpp    matériau élasto-plastique de Johnson-Cook + préréglages
   Geometry.*      création des particules sur une grille régulière (V0 = dx^DIM, m = rho0·V0)
   Neighbors.*     grille de cellules + liste des voisins dans le rayon a = d·dx
@@ -100,7 +113,8 @@ Déroulement :
 
 1. `generateParticles()` remplit le `ParticleSet` (positions initiales `X0`, masses, volumes).
 2. `Solver::init()` construit les voisins de chaque particule (`buildNeighbors`, la particule
-   comprise) puis les fonctions de forme RK (`computeRK`).
+   comprise), les fonctions de forme RK (`computeRK`), l'opérateur de lissage A et la masse
+   `p.mRS` (`smooth.build`, `computeLumpedMass`).
 3. À chaque image, l'interface appelle `Solver::step(dt)` plusieurs fois, puis met à jour l'affichage.
 4. `VtkSeries::write()` écrit un `.vtu` et met à jour le `.pvd`.
 
@@ -110,7 +124,8 @@ Le tableau `alive` (un octet par lien) servira à rompre des liens pour modélis
 ## Prochaines étapes (TODO SPG)
 
 1. ~~Fonctions de forme RK et leurs gradients~~ : fait (étape 1).
-2. Matrice de lissage A du déplacement (cœur de SPG).
-3. Gradient de déformation, loi de Johnson-Cook (retour radial), forces internes (dans `step()`).
-4. Stabilisation (bond-based) puis critère de rupture (`damage`, `alive`).
-5. Contact avec le mur rigide à la place du simple « blocage » actuel.
+2. ~~Matrice de lissage A du déplacement et masse~~ : fait (étape 2).
+3. ~~Élasticité statique, modes parasites DNI / SPG~~ : fait (étape 3, voir la conclusion de la fiche).
+4. Gradient de déformation, loi de Johnson-Cook (retour radial), forces internes (dans `step()`).
+5. Stabilisation (bond-based) puis critère de rupture (`damage`, `alive`).
+6. Contact avec le mur rigide à la place du simple « blocage » actuel.

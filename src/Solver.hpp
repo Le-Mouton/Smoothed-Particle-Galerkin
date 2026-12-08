@@ -11,6 +11,7 @@
 #include "Material.hpp"
 #include "Particles.hpp"
 #include "RKShape.hpp"
+#include "Smoothing.hpp"
 
 class Solver {
 public:
@@ -18,6 +19,7 @@ public:
   Material mat;  // le matériau (un seul pour l'instant)
 
   RKStats rk;   // bilan des fonctions de forme RK (rempli par init())
+  SmoothingOperator smooth; // lissage SPG : P, A = P P et sa factorisation (étape 2)
 
   double time = 0.0;  // temps physique simulé [s]
   long stepCount = 0; // nombre de pas effectués

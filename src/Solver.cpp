@@ -15,8 +15,10 @@ void Solver::init() {
   //    pour toutes en X0 (formulation lagrangienne totale)
   rk = computeRK(p, supportRadius());
 
-  // TODO SPG (étape 2) : matrice de lissage du déplacement A (éq. 25 et 33 de
-  //    Wu et al. 2014), qui fait intervenir les voisins des voisins.
+  // 3) ÉTAPE 2 : opérateur de lissage A = P P (éq. 25 et 33 de Wu et al. 2014),
+  //    factorisé une fois, puis masse diagonale m_RS (éq. 50) : Aᵀ m_RS = Pᵀ(rho0 V0)
+  smooth.build(p);
+  computeLumpedMass(p, smooth);
 }
 
 double Solver::criticalTimeStep() const {

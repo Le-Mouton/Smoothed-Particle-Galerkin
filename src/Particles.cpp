@@ -21,6 +21,7 @@ void ParticleSet::resize(int n) {
   psi.clear();
   dpsi.clear();
   rkDegenerate.assign(n, 0);
+  mRS.assign(n, 0.0);
 }
 
 void ParticleSet::clear() {
