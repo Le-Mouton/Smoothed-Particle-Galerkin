@@ -1,0 +1,99 @@
+# Solveur SPG — squelette de l'environnement de simulation
+
+Squelette C++17 d'un solveur **Smoothed Particle Galerkin (SPG)** avec interface graphique
+(Polyscope + Dear ImGui) et export VTK pour ParaView.
+
+> ⚠️ Le calcul SPG n'est **pas encore écrit**. `Solver::step()` est un *placeholder*
+> (gravité, vitesse initiale, conditions limites, mur rigide) qui sert seulement à tester
+> l'interface et l'export. Chercher `TODO SPG` dans `src/Solver.cpp`.
+
+## Prérequis (macOS)
+
+```bash
+brew install cmake eigen libomp
+```
+
+- Compilateur C++17 (Apple clang, livré avec les Command Line Tools : `xcode-select --install`)
+- CMake ≥ 3.25
+- Eigen 3.4 ou plus récent
+- libomp (facultatif : parallélisation OpenMP ; sans elle le code compile en séquentiel)
+- Polyscope v2.6.1 est **téléchargé automatiquement** par CMake (connexion Internet nécessaire à la
+  première configuration).
+
+## Compiler
+
+Depuis le dossier `solver/` :
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
+```
+
+Cela produit deux programmes : `build/spg2d` (2D, déformations planes) et `build/spg3d` (3D).
+Pour n'en compiler qu'un : `-DSPG_DIM=2` ou `-DSPG_DIM=3`. Pour désactiver OpenMP : `-DSPG_USE_OPENMP=OFF`.
+
+## Lancer
+
+```bash
+./build/spg3d
+```
+
+La fenêtre s'ouvre avec une barre de Taylor (cuivre, Ø 7,6 mm × 25,4 mm, 190 m/s contre un mur
+rigide) prête à lancer : panneau **Simulation → Lancer**.
+
+Modes de test sans interaction :
+
+```bash
+./build/spg3d --batch                    # sans fenêtre : 200 pas + export VTK
+./build/spg3d --demo docs/capture.png    # avec fenêtre : 300 pas, export, capture, puis sortie
+```
+
+Les résultats sont écrits dans `output/` (relatif au dossier depuis lequel on lance) :
+`spg3d_000000.vtu`, `spg3d_000001.vtu`, … et `spg3d.pvd`. Ouvrir le **`.pvd`** dans ParaView
+donne l'animation ; filtre conseillé : *Point Gaussian* pour voir les particules en sphères.
+
+## L'interface
+
+| Panneau | Rôle |
+|---|---|
+| Géométrie | forme (boîte / cylindre / barre de Taylor), dimensions, `dx`, facteur de support `d` → **Générer** |
+| Matériau | préréglage (Al 6061-T6, cuivre OFHC), paramètres élastiques et Johnson-Cook modifiables |
+| Conditions limites | encastrer / imposer une vitesse sur une tranche `coord < min + tol` (ou `> max - tol`) ; vitesse initiale ; gravité ; mur rigide |
+| Simulation | `dt` (avec bouton `0.3 × dt critique`), `t final`, Lancer / Pause / Un pas / Réinitialiser |
+| Sortie VTK | export automatique tous les Δt, **Exporter maintenant**, capture d'écran |
+| Visualisation | voisins d'une particule (choisie par numéro ou par clic) |
+
+Les champs affichés (|u|, von Mises, epsp, damage, bcType, vitesse) s'activent dans la fenêtre
+**Structures → particules** à gauche (cliquer sur le nom du champ puis cocher *Enabled*).
+
+Unités : **SI partout** (m, kg, s, Pa). 1 mm = 0.001 m, 1 µs = 1e-6 s.
+
+## Architecture du code
+
+```
+src/
+  Config.hpp      DIM (2 ou 3, fixé à la compilation), types Vec et Mat (Eigen)
+  Particles.*     ParticleSet : un tableau par champ (x, v, m, sigma, ...) + voisins CSR
+  Material.hpp    matériau élasto-plastique de Johnson-Cook + préréglages
+  Geometry.*      création des particules sur une grille régulière (V0 = dx^DIM, m = rho0·V0)
+  Neighbors.*     grille de cellules + liste des voisins dans le rayon a = d·dx
+  Solver.*        init() et step(dt)  ← c'est ici que le SPG sera écrit
+  VtkWriter.*     export .vtu (XML ASCII) + .pvd (série temporelle)
+  main.cpp        fenêtre Polyscope et panneaux ImGui
+```
+
+Déroulement :
+
+1. `generateParticles()` remplit le `ParticleSet` (positions initiales `X0`, masses, volumes).
+2. `Solver::init()` construit les voisins de chaque particule (`buildNeighbors`).
+3. À chaque image, l'interface appelle `Solver::step(dt)` plusieurs fois, puis met à jour l'affichage.
+4. `VtkSeries::write()` écrit un `.vtu` et met à jour le `.pvd`.
+
+**Voisins au format CSR** : les voisins de la particule `i` sont `nbr[off[i]]` … `nbr[off[i+1]-1]`.
+Le tableau `alive` (un octet par lien) servira à rompre des liens pour modéliser la rupture.
+
+## Prochaines étapes (TODO SPG)
+
+1. Fonctions de forme RKPM et leurs gradients (dans `Solver::init()`).
+2. Gradient de déformation, loi de Johnson-Cook (retour radial), forces internes (dans `step()`).
+3. Stabilisation (bond-based) puis critère de rupture (`damage`, `alive`).
+4. Contact avec le mur rigide à la place du simple « blocage » actuel.
