@@ -80,7 +80,31 @@ set(SPG_SOURCES
   src/Neighbors.cpp
   src/Solver.cpp
   src/VtkWriter.cpp
+  src/RKShape.cpp
 )
+
+# Options communes (dimension, Eigen, OpenMP, avertissements)
+function(spg_setup target dim)
+  target_compile_definitions(${target} PRIVATE SPG_DIM=${dim})
+  target_include_directories(${target} PRIVATE src)
+  target_link_libraries(${target} PRIVATE Eigen3::Eigen)
+  if(SPG_OPENMP_OK)
+    target_link_libraries(${target} PRIVATE OpenMP::OpenMP_CXX)
+    target_compile_definitions(${target} PRIVATE SPG_HAS_OPENMP=1)
+  endif()
+  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(${target} PRIVATE -Wall -Wextra)
+  endif()
+endfunction()
+
+# Tests unitaires (sans interface graphique) : ctest --test-dir build
+enable_testing()
+function(spg_add_test name dim)
+  add_executable(${name} tests/test_rk.cpp src/Particles.cpp src/Geometry.cpp
+                 src/Neighbors.cpp src/RKShape.cpp)
+  spg_setup(${name} ${dim})
+  add_test(NAME ${name} COMMAND ${name})
+endfunction()
 
 function(spg_add_executable name dim)
   add_executable(${name} ${SPG_SOURCES})
@@ -98,7 +122,9 @@ endfunction()
 
 if(SPG_DIM STREQUAL "2" OR SPG_DIM STREQUAL "both")
   spg_add_executable(spg2d 2)
+  spg_add_test(test_rk_2d 2)
 endif()
 if(SPG_DIM STREQUAL "3" OR SPG_DIM STREQUAL "both")
   spg_add_executable(spg3d 3)
+  spg_add_test(test_rk_3d 3)
 endif()

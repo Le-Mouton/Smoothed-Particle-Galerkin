@@ -88,19 +88,42 @@ polyscope::PointCloud* registerCloud(const std::string& name, const Eigen::Matri
   else return polyscope::registerPointCloud(name, P);
 }
 
+// Dessine les voisins J de la particule K, colorés par Psi_J(X_K) : on voit
+// la "cloche" de la fonction de forme, symétrique à l'intérieur, déformée
+// (et parfois négative) près d'un bord à cause de la correction RK.
+void showPsi(const std::string& name, int K) {
+  const ParticleSet& p = solver.p;
+  if (K < 0 || K >= p.size() || p.psi.size() != p.nbr.size()) return;
+  std::vector<Vec> nb;
+  std::vector<double> w;
+  for (int e = p.off[K]; e < p.off[K + 1]; ++e) {
+    nb.push_back(p.x[p.nbr[e]]);
+    w.push_back(p.psi[e]);
+  }
+  auto* c = registerCloud(name, toMatrix(nb));
+  c->setPointRadius(0.6 * p.dx, false); // un peu plus gros : dessiné par-dessus les particules
+  c->addScalarQuantity("Psi_J(X_K)", w)->setEnabled(true);
+}
+
 // Affiche (ou cache) les voisins de la particule S.picked
 void updateNeighborView() {
-  const ParticleSet& p = solver.p;
-  polyscope::removeStructure("voisins", false);
-  polyscope::removeStructure("particule choisie", false);
-  if (!S.showNeighbors || S.picked < 0 || S.picked >= p.size()) return;
+  polyscope::removeStructure("voisins (Psi_J)", false);
+  if (!S.showNeighbors) return;
+  showPsi("voisins (Psi_J)", S.picked);
+}
 
-  std::vector<Vec> nb;
-  for (int k = p.off[S.picked]; k < p.off[S.picked + 1]; ++k) nb.push_back(p.x[p.nbr[k]]);
-  auto* c1 = registerCloud("voisins", toMatrix(nb));
-  c1->setPointRadius(0.6 * p.dx, false)->setPointColor({1.0, 0.6, 0.0});
-  auto* c2 = registerCloud("particule choisie", toMatrix({p.x[S.picked]}));
-  c2->setPointRadius(0.8 * p.dx, false)->setPointColor({0.9, 0.1, 0.1});
+// Champs de contrôle des fonctions de forme (configuration de référence) :
+// calculés une fois après la génération.
+void addRKQuantities() {
+  const ParticleSet& p = solver.p;
+  if (p.size() == 0) return;
+  std::vector<double> sumPsi, linErr, deg(p.size());
+  checkRK(p, solver.rk, &sumPsi, &linErr);
+  for (int i = 0; i < p.size(); ++i) deg[i] = p.rkDegenerate[i];
+  polyscope::PointCloud* cloud = polyscope::getPointCloud(kCloud);
+  cloud->addScalarQuantity("RK : somme Psi", sumPsi);
+  cloud->addScalarQuantity("RK : erreur repro. lineaire [dx]", linErr);
+  cloud->addScalarQuantity("RK : degeneree", deg, polyscope::DataType::CATEGORICAL);
 }
 
 // Met à jour positions et champs affichés
@@ -179,6 +202,7 @@ void generate() {
     auto* cloud = registerCloud(kCloud, toMatrix(solver.p.x));
     cloud->setPointRadius(0.5 * solver.p.dx, false); // rayon = dx/2 (particules jointives)
     updateView();
+    addRKQuantities();
   }
   updateNeighborView();
   S.message = std::to_string(solver.p.size()) + " particules generees";
@@ -238,6 +262,7 @@ void panelGeometry() {
   const char* shapes[3] = {shapeName(Shape::Box), shapeName(Shape::Cylinder), shapeName(Shape::TaylorBar)};
   int s = static_cast<int>(S.geom.shape);
   if (ImGui::Combo("Forme", &s, shapes, 3)) S.geom.shape = static_cast<Shape>(s);
+  ImGui::Checkbox("Random grid", &S.geom.random);
 
   if (S.geom.shape == Shape::Box) {
     ImGui::InputDouble("Lx [m]", &S.geom.Lx, 0, 0, "%.4g");
@@ -257,7 +282,19 @@ void panelGeometry() {
 
   const ParticleSet& p = solver.p;
   ImGui::Text("Particules : %d   liens : %d", p.size(), static_cast<int>(p.nbr.size()));
-  if (p.size() > 0) ImGui::Text("Voisins moyens : %.1f", double(p.nbr.size()) / p.size());
+  if (p.size() > 0) ImGui::Text("Voisins moyens : %.1f (elle-meme comprise)", double(p.nbr.size()) / p.size());
+
+  // Bilan des fonctions de forme RK (étape 1)
+  const RKStats& rk = solver.rk;
+  if (p.size() > 0) {
+    ImGui::Text("RK : %d particule(s) degeneree(s)", rk.degenerate);
+    if (rk.degenerate > 0) {
+      ImGui::SameLine();
+      ImGui::TextColored(ImVec4(1, 0.4f, 0.3f, 1), "-> augmenter d");
+    }
+    ImGui::Text("RK : |somme Psi - 1| max = %.1e", rk.maxSumPsiErr);
+    ImGui::Text("RK : erreur repro. lineaire max = %.1e dx", rk.maxLinErr);
+  }
 }
 
 void panelMaterial() {
@@ -373,9 +410,9 @@ void panelOutput() {
 
 void panelView() {
   if (!ImGui::CollapsingHeader("Visualisation")) return;
-  ImGui::TextWrapped("Les champs (|u|, von Mises, epsp, damage, bcType, vitesse) "
+  ImGui::TextWrapped("Les champs (|u|, von Mises, epsp, damage, bcType, vitesse, controles RK) "
                      "s'activent dans la fenetre 'particules' a gauche.");
-  bool changed = ImGui::Checkbox("Afficher les voisins de la particule", &S.showNeighbors);
+  bool changed = ImGui::Checkbox("Voisins de la particule, colores par Psi_J", &S.showNeighbors);
   changed |= ImGui::InputInt("Particule n.", &S.picked);
   ImGui::TextDisabled("(ou clic sur une particule)");
   if (changed) updateNeighborView();
@@ -441,6 +478,7 @@ int main(int argc, char** argv) {
   series.base = (DIM == 3) ? "spg3d" : "spg2d"; // output/spg3d.pvd ou output/spg2d.pvd
   if (argc > 1 && std::strcmp(argv[1], "--batch") == 0) return runBatch();
   const char* demoPng = (argc > 2 && std::strcmp(argv[1], "--demo") == 0) ? argv[2] : nullptr;
+  const char* demoPsiPng = (argc > 2 && std::strcmp(argv[1], "--demo-psi") == 0) ? argv[2] : nullptr;
 
   polyscope::options::programName = (DIM == 3) ? "Solveur SPG 3D" : "Solveur SPG 2D";
   polyscope::options::autocenterStructures = false;
@@ -461,6 +499,56 @@ int main(int argc, char** argv) {
 
   taylorPreset(); // un cas prêt à lancer dès l'ouverture
   polyscope::view::resetCameraToHomeView();
+
+  if (demoPsiPng) {
+    // Démo de l'étape 1 : poids Psi_J d'une particule de coin et d'une particule
+    // intérieure, sur une boîte. Support élargi (d = 2.5) pour mieux voir la cloche.
+    S.geom.shape = Shape::Box;
+    S.geom.Lx = 12e-3;
+    S.geom.Ly = 8e-3;
+    S.geom.Lz = 4e-3;
+    S.geom.dx = 0.5e-3;
+    solver.supportFactor = 2.5;
+    solver.wallEnabled = false;
+    S.v0.setZero();
+    generate();
+    polyscope::getPointCloud(kCloud)->setPointColor({0.85, 0.85, 0.85});
+    const ParticleSet& p = solver.p;
+    // particule de coin = la plus proche de l'origine ; intérieure = la plus proche du centre
+    Vec center = Vec::Zero();
+    center[0] = 0.5 * S.geom.Lx;
+    center[1] = 0.5 * S.geom.Ly;
+    if constexpr (DIM == 3) center[2] = 0.5 * S.geom.Lz;
+    int corner = 0, inner = 0;
+    for (int i = 0; i < p.size(); ++i) {
+      if (p.X0[i].norm() < p.X0[corner].norm()) corner = i;
+      if ((p.X0[i] - center).norm() < (p.X0[inner] - center).norm()) inner = i;
+    }
+    showPsi("Psi coin", corner);
+    showPsi("Psi interieur", inner);
+    // Caméra centrée sur la boîte (vue de face en 2D, de biais en 3D)
+    const glm::vec3 c(0.5 * S.geom.Lx, 0.5 * S.geom.Ly, (DIM == 3) ? 0.5 * S.geom.Lz : 0.0);
+    const glm::vec3 eye = (DIM == 3) ? c + glm::vec3(4e-3f, -14e-3f, 12e-3f) : c + glm::vec3(0.f, 0.f, 20e-3f);
+    polyscope::view::lookAt(eye, c);
+    for (int k = 0; k < 5; ++k) polyscope::frameTick();
+    polyscope::ScreenshotOptions opt;
+    opt.transparentBackground = false;
+    opt.includeUI = false; // la figure seule
+    polyscope::screenshot(demoPsiPng, opt);
+    // valeurs numériques pour le rapport
+    for (int K : {corner, inner}) {
+      double mn = 1e9, mx = -1e9;
+      for (int e = p.off[K]; e < p.off[K + 1]; ++e) {
+        mn = std::min(mn, p.psi[e]);
+        mx = std::max(mx, p.psi[e]);
+      }
+      std::printf("particule %d (%s) : %d voisins, Psi min = %.4f, Psi max = %.4f\n", K,
+                  K == corner ? "coin" : "interieure", p.numNeighbors(K), mn, mx);
+    }
+    std::printf("RK : %d degeneree(s), erreur repro max %.2e dx ; capture : %s\n", solver.rk.degenerate,
+                solver.rk.maxLinErr, demoPsiPng);
+    return 0;
+  }
 
   if (demoPng) {
     // Démo automatique : quelques pas, export, capture, sortie

@@ -1,4 +1,5 @@
 build/
+docs/
 output/
 .DS_Store
 imgui.ini

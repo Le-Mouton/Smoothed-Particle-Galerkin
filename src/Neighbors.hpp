@@ -42,5 +42,6 @@ struct CellGrid {
 
 // Construit la liste CSR des voisins (p.off, p.nbr, p.alive) à partir des
 // positions de référence X0 (approche lagrangienne totale : la liste ne change
-// pas pendant le calcul). radius = a = d * dx.
+// pas pendant le calcul). radius = a = d * dx. Chaque particule est placée en
+// tête de sa propre liste (nbr[off[i]] == i), puis ses voisins par indice croissant.
 void buildNeighbors(ParticleSet& p, double radius);

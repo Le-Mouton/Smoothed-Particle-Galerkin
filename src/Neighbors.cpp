@@ -58,13 +58,14 @@ void buildNeighbors(ParticleSet& p, double radius) {
   CellGrid grid;
   grid.build(p.X0, radius);
 
-  // Passe 1 : on compte les voisins de chaque particule (en parallèle)
-  std::vector<int> count(n, 0);
+  // Passe 1 : on compte les voisins de chaque particule (en parallèle).
+  // On part de 1 : la particule elle-même fait partie de sa liste.
+  std::vector<int> count(n, 1);
 #ifdef SPG_HAS_OPENMP
 #pragma omp parallel for schedule(static)
 #endif
   for (int i = 0; i < n; ++i) {
-    int c = 0;
+    int c = 1;
     grid.forEachNear(p.X0[i], [&](int j) {
       if (j != i && (p.X0[j] - p.X0[i]).squaredNorm() <= r2) ++c;
     });
@@ -83,9 +84,10 @@ void buildNeighbors(ParticleSet& p, double radius) {
 #endif
   for (int i = 0; i < n; ++i) {
     int w = p.off[i];
+    p.nbr[w++] = i; // la particule elle-même en premier
     grid.forEachNear(p.X0[i], [&](int j) {
       if (j != i && (p.X0[j] - p.X0[i]).squaredNorm() <= r2) p.nbr[w++] = j;
     });
-    std::sort(p.nbr.begin() + p.off[i], p.nbr.begin() + p.off[i + 1]); // ordre reproductible
+    std::sort(p.nbr.begin() + p.off[i] + 1, p.nbr.begin() + p.off[i + 1]); // ordre reproductible
   }
 }

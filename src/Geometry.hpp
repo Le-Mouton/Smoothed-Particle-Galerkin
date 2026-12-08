@@ -24,7 +24,9 @@ struct GeometryParams {
   double R = 3.8e-3;                         // rayon (cylindre, disque, barre) [m]
   double H = 25.4e-3;                        // hauteur du cylindre / longueur de la barre [m]
   double dx = 0.5e-3;                        // espacement des particules [m]
+  bool random = false;                       // vrai : grille perturbée de ±0.3 dx (graine fixe)
 };
+
 
 // Remplit p (efface son contenu) ; rho0 = masse volumique initiale [kg/m³]
 void generateParticles(const GeometryParams& g, double rho0, ParticleSet& p);

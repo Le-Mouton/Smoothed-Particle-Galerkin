@@ -51,6 +51,18 @@ Les résultats sont écrits dans `output/` (relatif au dossier depuis lequel on 
 `spg3d_000000.vtu`, `spg3d_000001.vtu`, … et `spg3d.pvd`. Ouvrir le **`.pvd`** dans ParaView
 donne l'animation ; filtre conseillé : *Point Gaussian* pour voir les particules en sphères.
 
+## Tests
+
+```bash
+ctest --test-dir build --output-on-failure
+```
+
+Lance `test_rk_2d` et `test_rk_3d` (fonctions de forme RK : reproduction linéaire, gradients,
+ordre de convergence). Les explications de chaque étape du modèle sont dans
+[`docs/etapes/`](docs/etapes/) :
+
+- [Étape 1 : fonctions de forme RK](docs/etapes/01_fonctions_de_forme.md)
+
 ## L'interface
 
 | Panneau | Rôle |
@@ -73,6 +85,9 @@ Unités : **SI partout** (m, kg, s, Pa). 1 mm = 0.001 m, 1 µs = 1e-6 s.
 src/
   Config.hpp      DIM (2 ou 3, fixé à la compilation), types Vec et Mat (Eigen)
   Particles.*     ParticleSet : un tableau par champ (x, v, m, sigma, ...) + voisins CSR
+                  + fonctions de forme psi / dpsi alignées sur les voisins
+  Kernel.hpp      noyau B-spline cubique phi et son gradient
+  RKShape.*       fonctions de forme RK (reproduction linéaire) et leurs gradients
   Material.hpp    matériau élasto-plastique de Johnson-Cook + préréglages
   Geometry.*      création des particules sur une grille régulière (V0 = dx^DIM, m = rho0·V0)
   Neighbors.*     grille de cellules + liste des voisins dans le rayon a = d·dx
@@ -84,7 +99,8 @@ src/
 Déroulement :
 
 1. `generateParticles()` remplit le `ParticleSet` (positions initiales `X0`, masses, volumes).
-2. `Solver::init()` construit les voisins de chaque particule (`buildNeighbors`).
+2. `Solver::init()` construit les voisins de chaque particule (`buildNeighbors`, la particule
+   comprise) puis les fonctions de forme RK (`computeRK`).
 3. À chaque image, l'interface appelle `Solver::step(dt)` plusieurs fois, puis met à jour l'affichage.
 4. `VtkSeries::write()` écrit un `.vtu` et met à jour le `.pvd`.
 
@@ -93,7 +109,8 @@ Le tableau `alive` (un octet par lien) servira à rompre des liens pour modélis
 
 ## Prochaines étapes (TODO SPG)
 
-1. Fonctions de forme RKPM et leurs gradients (dans `Solver::init()`).
-2. Gradient de déformation, loi de Johnson-Cook (retour radial), forces internes (dans `step()`).
-3. Stabilisation (bond-based) puis critère de rupture (`damage`, `alive`).
-4. Contact avec le mur rigide à la place du simple « blocage » actuel.
+1. ~~Fonctions de forme RK et leurs gradients~~ : fait (étape 1).
+2. Matrice de lissage A du déplacement (cœur de SPG).
+3. Gradient de déformation, loi de Johnson-Cook (retour radial), forces internes (dans `step()`).
+4. Stabilisation (bond-based) puis critère de rupture (`damage`, `alive`).
+5. Contact avec le mur rigide à la place du simple « blocage » actuel.

@@ -10,11 +10,14 @@
 // =============================================================================
 #include "Material.hpp"
 #include "Particles.hpp"
+#include "RKShape.hpp"
 
 class Solver {
 public:
   ParticleSet p; // les particules
   Material mat;  // le matériau (un seul pour l'instant)
+
+  RKStats rk;   // bilan des fonctions de forme RK (rempli par init())
 
   double time = 0.0;  // temps physique simulé [s]
   long stepCount = 0; // nombre de pas effectués

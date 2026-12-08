@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <random>
 
 const char* shapeName(Shape s) {
   switch (s) {
@@ -69,7 +70,13 @@ void generateParticles(const GeometryParams& g, double rho0, ParticleSet& p) {
       for (int i = 0; i < cnt[0]; ++i) {
         const std::array<int, 3> ijk = {i, j, k};
         Vec q;
-        for (int d = 0; d < DIM; ++d) q[d] = shape.lo[d] + (ijk[d] + 0.5) * g.dx; // centre de la cellule
+        for (int d = 0; d < DIM; ++d) {
+          // Si la longueur n'est pas un multiple de dx (ex. 2R/dx = 15.2), la
+          // grille ne remplit pas exactement la boîte : on la centre (marge
+          // égale des deux côtés) pour garder la symétrie de la pièce.
+          const double margin = 0.5 * ((shape.hi[d] - shape.lo[d]) - cnt[d] * g.dx);
+          q[d] = shape.lo[d] + margin + (ijk[d] + 0.5) * g.dx; // centre de la cellule
+        }
         if (shape.inside(q)) pts.push_back(q);
       }
 
@@ -77,9 +84,19 @@ void generateParticles(const GeometryParams& g, double rho0, ParticleSet& p) {
   p.resize(n);
   p.dx = g.dx;
   const double V0 = std::pow(g.dx, DIM);
+
+  // Grille perturbée (option "Random grid") : chaque particule est décalée au
+  // hasard de ±0.3 dx dans chaque direction. Graine fixe -> même nuage à
+  // chaque génération (résultats reproductibles). Les particules du bord
+  // peuvent sortir de la forme d'au plus 0.3 dx.
+  std::mt19937 rng(12345);
+  std::uniform_real_distribution<double> U(-0.3, 0.3);
+
   for (int i = 0; i < n; ++i) {
-    p.X0[i] = pts[i];
-    p.x[i] = pts[i];
+    p.X0[i] = pts[i]; // d'abord la position sur la grille...
+    if (g.random)
+      for (int k = 0; k < DIM; ++k) p.X0[i][k] += U(rng) * g.dx; // ...puis la perturbation
+    p.x[i] = p.X0[i];
     p.V0[i] = V0;
     p.rho[i] = rho0;
     p.m[i] = rho0 * V0;

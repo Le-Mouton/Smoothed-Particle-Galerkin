@@ -18,6 +18,9 @@ void ParticleSet::resize(int n) {
   off.assign(n + 1, 0); // aucun voisin tant que buildNeighbors n'a pas tourné
   nbr.clear();
   alive.clear();
+  psi.clear();
+  dpsi.clear();
+  rkDegenerate.assign(n, 0);
 }
 
 void ParticleSet::clear() {

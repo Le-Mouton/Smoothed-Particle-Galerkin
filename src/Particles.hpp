@@ -53,11 +53,25 @@ struct ParticleSet {
   // Voisins, au format CSR (Compressed Sparse Row) :
   //   les voisins de i sont nbr[off[i]], nbr[off[i]+1], ..., nbr[off[i+1]-1]
   //   off a donc n+1 cases ; nbr contient tous les voisins à la suite.
+  //   La particule i fait partie de sa propre liste (en première position) :
+  //   les sommes Σ_J des fonctions de forme incluent J = i.
   // ---------------------------------------------------------------------------
   std::vector<int> off;       // début de la liste de voisins de chaque particule
-  std::vector<int> nbr;       // indices des voisins
+  std::vector<int> nbr;       // indices des voisins (i compris)
   std::vector<uint8_t> alive; // un par lien (même taille que nbr) : 1 = actif,
                               // 0 = rompu (servira à modéliser la rupture)
+
+  // ---------------------------------------------------------------------------
+  // Fonctions de forme RK (étape 1), alignées sur nbr : pour le lien e allant
+  // de la particule i à son voisin J = nbr[e] (off[i] <= e < off[i+1]) :
+  //   psi[e]  = Psi_J(X_i)        valeur de la fonction de forme de J en X_i [-]
+  //   dpsi[e] = grad Psi_J(X_i)   son gradient par rapport à X               [1/m]
+  // Calculées une fois en configuration de référence X0 (voir RKShape.hpp).
+  // ---------------------------------------------------------------------------
+  std::vector<double> psi;
+  std::vector<Vec> dpsi;
+  std::vector<uint8_t> rkDegenerate; // par particule : 1 si M n'était pas inversible
+                                     // (trop peu de voisins) -> repli de Shepard
 
   double dx = 0.0; // espacement initial entre particules [m]
 

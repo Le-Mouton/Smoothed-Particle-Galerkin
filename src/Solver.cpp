@@ -5,13 +5,18 @@
 void Solver::init() {
   time = 0.0;
   stepCount = 0;
-  if (p.size() > 0) buildNeighbors(p, supportRadius());
+  rk = RKStats();
+  if (p.size() == 0) return;
 
-  // TODO SPG (initialisation) :
-  //  - calculer les fonctions de forme RKPM (noyau, correction de reproduction
-  //    linéaire) et leurs gradients en X0 pour chaque couple (i, voisin j) ;
-  //  - stocker ces poids dans des tableaux CSR parallèles à p.nbr ;
-  //  - initialiser les variables d'état (température, ...).
+  // 1) Voisins dans le rayon de support a (en configuration de référence X0)
+  buildNeighbors(p, supportRadius());
+
+  // 2) ÉTAPE 1 : fonctions de forme RK Psi_J(X_K) et leurs gradients, une fois
+  //    pour toutes en X0 (formulation lagrangienne totale)
+  rk = computeRK(p, supportRadius());
+
+  // TODO SPG (étape 2) : matrice de lissage du déplacement A (éq. 25 et 33 de
+  //    Wu et al. 2014), qui fait intervenir les voisins des voisins.
 }
 
 double Solver::criticalTimeStep() const {
