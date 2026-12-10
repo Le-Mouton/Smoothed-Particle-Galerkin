@@ -4,13 +4,6 @@ Solveur C++17 de la méthode **Smoothed Particle Galerkin (SPG)**, avec une inte
 graphique (Polyscope + Dear ImGui), une commande sans fenêtre (`spg`), des fichiers de cas
 lisibles (TOML) et un export VTK pour ParaView.
 
-> **État (9 décembre 2026)** : les étapes 1 à 7c de la méthode sont écrites et chacune a un
-> cas de validation (`spg validate`, onglet Validation) : fonctions de forme RK, lissage,
-> élasticité statique, dynamique explicite MC-SPG, grandes transformations, plasticité
-> Johnson-Cook, frottement et EOS, rupture par liens, conduction. La suite concerne le
-> **réalisme physique** (constantes du matériau, régularisation de la rupture, campagne de
-> validation contre des essais) : voir la fiche 08 § 7-8 pour les limites actuelles.
-
 ## Prérequis (macOS)
 
 ```bash
@@ -197,24 +190,6 @@ Release, 3 min 20 / 1 min 15 en Debug). Les courbes des tests de l'étape 4 se r
 mkdir -p /tmp/e4 && ./build/release/test_dynamics_2d /tmp/e4 && python3 tools/plot_etape4.py /tmp/e4 docs
 ```
 
-Les explications de chaque étape du modèle sont dans
-[`docs/etapes/`](docs/etapes/) :
-
-- [Étape 1 : fonctions de forme RK](docs/etapes/01_fonctions_de_forme.md)
-- [Étape 2 : lissage du déplacement (matrice A) et masse](docs/etapes/02_lissage_et_masse.md)
-- [Étape 3 : élasticité statique, modes parasites, DNI contre SPG](docs/etapes/03_elasticite_statique.md)
-- [Étape 4 : dynamique explicite, MC-SPG, VCI](docs/etapes/04_dynamique_mcspg.md)
-- [Étape 5 : grandes transformations](docs/etapes/05_grandes_deformations.md)
-- [Étape 6 : plasticité Johnson-Cook, barre de Taylor](docs/etapes/06_plasticite_johnson_cook.md)
-- [Étape 6 bis : précision de la barre de Taylor](docs/etapes/06b_precision_taylor.md)
-- [Étape 7a : frottement au mur, EOS de Mie-Grüneisen](docs/etapes/07a_frottement_eos.md)
-- [Étape 7b : rupture par liens](docs/etapes/07b_rupture_liens.md)
-- [Étape 7c : conduction de la chaleur](docs/etapes/07c_conduction.md)
-- [Le logiciel : fichiers de cas, commande spg, mesures et références](docs/etapes/08_logiciel.md)
-- [Régions nommées, fonctions du temps, CL et CI par région](docs/etapes/09_regions_CL_CI.md)
-- [Outils rigides et contact](docs/etapes/10_outils_rigides_contact.md)
-- [Vers le fraisage : coupe orthogonale, une dent de fraise](docs/etapes/11_coupe_fraisage.md)
-
 ## Architecture du code
 
 ```
@@ -281,9 +256,3 @@ Déroulement :
 
 **Voisins au format CSR** : les voisins de la particule `i` sont `nbr[off[i]]` … `nbr[off[i+1]-1]`.
 Le tableau `alive` (un octet par lien) sert à rompre les liens (rupture, étape 7b).
-
-## Anciens programmes
-
-`taylor_2d` / `taylor_3d` et `cut_2d` (fiches 06 à 07c) sont rangés dans
-`archive_2026-12-09/` : les mêmes calculs se font avec `spg run <cas> --set ...`
-(équivalences : fiche 08 § 12).
