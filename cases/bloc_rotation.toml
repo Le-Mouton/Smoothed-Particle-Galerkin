@@ -1,0 +1,122 @@
+# Cas du solveur SPG (unites SI). Toute cle absente prend sa valeur par defaut.
+# Format : docs/etapes/08_logiciel.md
+id = "bloc_rotation"
+titre = "Bloc libre en rotation (quart de tour)"
+etape = "5"
+attendu = "en grandes transformations le bloc tourne sans se deformer : moment cinetique conserve, contrainte de l'ordre de la contrainte centrifuge seulement"
+dimension = 0           # 0 : 2D et 3D ; 2 ou 3 : reserve a cette dimension
+
+[geometrie]
+forme = "boite"        # boite | cylindre | barre_taylor (axe long = dernier axe)
+Lx = 1.0
+Ly = 1.0
+Lz = 1.0   # boite [m]
+rayon = 0.0038
+longueur = 0.0254   # cylindre, barre [m]
+dx = 0.1          # espacement des particules [m]
+dx_2d = 0.05       # dx utilise en 2D [m]
+dz_axe = 0.0       # > 0 : espacement selon l'axe long [m]
+grille_perturbee = false
+
+[materiau]
+base = "onde_elastique"   # cuivre_OFHC | aluminium_6061T6 | onde_elastique
+nom = "Onde elastique (E=100, nu=0, rho=100)"
+rho0 = 100.0   # [kg/m3]
+E = 100.0   # [Pa]
+nu = 0.3
+plasticite = false   # J2 + Johnson-Cook (grandes transformations)
+A = 0.0
+B = 0.0   # [Pa]
+n = 1.0
+C = 0.0
+m = 1.0
+eps0_point = 1.0   # [1/s]
+T_ambiante = 293.0
+T_fusion = 1356.0   # [K]
+cp = 450.0   # [J/(kg K)]
+beta = 0.9   # Taylor-Quinney
+kappa = 0.0   # conductivite [W/(m K)]
+eos = false   # pression par Mie-Gruneisen
+eos_C0 = 0.0
+eos_S1 = 0.0
+eos_S2 = 0.0
+eos_S3 = 0.0
+eos_gamma0 = 0.0
+eos_a = 0.0
+
+[methode]
+support_d = 1.8   # support a = d dx
+support_boite = false
+schema = "MC-SPG"   # MC-SPG | DNI
+positions = "interpolees"
+vci = false
+cinematique = "grandes"   # grandes | petites
+smstep = 15   # recalcul du noyau tous les N pas
+dt_auto = true
+S = 0.4   # dt = S x support / c
+dt_facteur = 0.3   # si dt_auto = false : dt = facteur x dx / c
+recalcul_vitesse = "MATCH"
+iterations_match = 1
+mesure_vitesse = "plastique"
+tau_filtre = 1e-06   # [s]
+symetrie = false   # mur sans frottement remplace par la barre miroir (choc symetrique)
+
+[physique]
+rupture = false   # rupture par liens (etape 7b)
+FS = 0.4
+STRETCH = 1.2
+conduction = false   # etape 7c
+thermique_tous_les = 0   # 0 : schema decale de Pan
+
+[conditions]
+vitesse_initiale = [0.0, 0.0, 0.0]   # [m/s]
+vitesse_initiale_axe_long = 0.0   # axe long : z en 3D, y en 2D
+v0_lineaire_axe = "aucun"
+v0_lineaire_amplitude = 0.0
+gravite = [0.0, 0.0, 0.0]   # [m/s2]
+gravite_axe_long = 0.0   # axe long : z en 3D, y en 2D
+temperature_initiale = 0.0   # [K] (0 : T ambiante du materiau)
+temperature_cos_amplitude = 0.0   # [K] : + A cos(pi s / L) selon l'axe ci-dessous
+temperature_cos_axe = "aucun"
+vitesse_angulaire = 0.06283185307179587   # [rad/s] rotation rigide initiale dans le plan (x, y)
+
+[conditions.mur]
+actif = false
+axe = "long"
+position = 0.0
+frottement = 0.0
+
+[conditions.outil]   # plan rigide mobile (coupe, etape 7b)
+actif = false
+axe = "long"
+sens = 1.0
+position = 0.0
+vitesse = 0.0
+axe_limite = "aucun"
+limite_min = 0.0
+profondeur = 1e+30
+frottement = 0.0
+t_rampe = 0.0   # [s] montee en vitesse (0 : immediate)
+
+[simulation]
+t_final = 25.0   # [s]
+thermique_seule = false   # conduction seule, mecanique figee (etape 7c)
+analyse = "dynamique"   # dynamique | fonctions_forme | lissage | patch_test | poutre | spectre (etapes 1 a 3)
+
+[sorties]
+vtk_auto = true
+vtk_intervalle = 1.0   # [s]
+mesures = ["derive_moment_cinetique", "contrainte_parasite"]   # mesures propres au cas (liste : docs/etapes/08_logiciel.md)
+
+# Valeurs attendues (validation) : valeur + tolerance relative, ou maximum, ou minimum ;
+# dimension = 2 ou 3 : la reference ne vaut que dans cette dimension
+[[reference]]
+mesure = "derive_moment_cinetique"
+maximum = 0.01
+source = "fiche 05 : 9e-4 (2D), 2.7e-3 (3D)"
+
+[[reference]]
+mesure = "contrainte_parasite"
+maximum = 3.0
+source = "fiche 05 : contrainte de l'ordre de la centrifuge (0.26 en 2D, 0.61 en 3D)"
+

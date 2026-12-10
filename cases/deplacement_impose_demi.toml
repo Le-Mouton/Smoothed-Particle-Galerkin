@@ -1,0 +1,108 @@
+# Cas de demonstration de la fiche 09 (regions nommees, fonctions du temps,
+# CL et CI par region). Format : docs/etapes/08_logiciel.md et 09_regions_CL_CI.md
+#
+# ATTENTION : ce n'est PAS un poinconnement. La "zone pilotee" est une partie de
+# la PIECE elle-meme (des particules de matiere) a qui l'on impose un deplacement :
+# rien ne l'empeche de traverser le reste de la matiere si on l'enfonce plus que
+# l'epaisseur (fiche 10 § 1). Un vrai poincon est un OUTIL rigide avec contact :
+# cases/poinconnage_tole.toml et cases/indentation_sphere.toml (fiche 10).
+# (Ancien nom : poinconnement_demi, range dans archive_2026-12-09/cases/.)
+#
+#   - plan de symetrie x = 0 : rouleau (u_x = 0, glisse selon les autres axes) ;
+#   - fond : appui glissant (u_long = 0, glisse dans le plan) ;
+#   - zone pilotee (face du dessus, x <= 1.5 mm) : deplacement impose vers le bas,
+#     0.4 mm en 60 us (table), puis maintien ;
+#   - couche superieure de 0.6 mm pre-ecrouie (eps_p0 = 0.2).
+# "long" = axe vertical (y en 2D, z en 3D) : le meme fichier sert en 2D et 3D.
+id = "deplacement_impose_demi"
+titre = "Deplacement impose sur une partie de la face (demi-modele) : regions, CL par composante, pre-ecrouissage"
+etape = "9"
+attendu = "la zone pilotee s'enfonce de 0.4 mm ; eps_p maximal au bord de la zone pilotee"
+dimension = 0
+
+[geometrie]
+forme = "boite"
+Lx = 0.008
+Ly = 0.004
+Lz = 0.004
+dx = 0.0005
+dx_2d = 0.00025
+
+[materiau]
+base = "cuivre_OFHC"
+plasticite = true
+
+[methode]
+cinematique = "grandes"
+
+[[conditions.region]]
+nom = "symetrie"          # plan x = 0
+forme = "tranche"
+axe = "x"
+cote = "min"
+
+[[conditions.region]]
+nom = "fond"
+forme = "tranche"
+axe = "long"
+cote = "min"
+
+[[conditions.region]]
+nom = "dessus"
+forme = "tranche"
+axe = "long"
+cote = "max"
+
+[[conditions.region]]
+nom = "hors_zone"         # x > 1.5 mm
+forme = "demi_espace"
+point = [0.0015, 0.0, 0.0]
+normale = [1.0, 0.0, 0.0]
+
+[[conditions.region]]
+nom = "zone_pilotee"      # face du dessus, x <= 1.5 mm
+forme = "tout"
+et = ["dessus"]
+sauf = ["hors_zone"]
+
+[[conditions.region]]
+nom = "couche_ecrouie"    # 0.6 mm sous la surface du dessus
+forme = "tranche"
+axe = "long"
+cote = "max"
+epaisseur = 0.0006
+
+[[conditions.fonction]]
+nom = "enfoncement"
+type = "table"
+t = [0.0, 6e-05, 1e-04]   # [s]
+f = [0.0, 1.0, 1.0]
+
+[[conditions.cl]]
+region = "symetrie"
+type = "encastre"
+composantes = ["x"]       # rouleau : u_x = 0 seulement
+
+[[conditions.cl]]
+region = "fond"
+type = "encastre"
+composantes = ["long"]    # appui glissant
+
+[[conditions.cl]]
+region = "zone_pilotee"
+type = "deplacement"
+deplacement = [0.0, 0.0, 0.0]
+deplacement_axe_long = -0.0004   # [m] enfoncement final
+composantes = ["long"]    # u_x libre
+fonction = "enfoncement"
+
+[[conditions.ci]]
+region = "couche_ecrouie"
+epsp = 0.2
+
+[simulation]
+t_final = 1e-04
+
+[sorties]
+vtk_auto = false
+

@@ -82,7 +82,10 @@ SpMat expandToDofs(const SpMat& T);
 
 // Rigidité DNI dans l'espace des coefficients généralisés Ũ (éq. 29).
 // Utilise p.dpsi (étape 1) et p.V0. Taille DIM N x DIM N, symétrique.
-SpMat assembleStiffness(const ParticleSet& p, const VoigtMat& C);
+// testGrad (facultatif, même alignement que p.dpsi) : gradients des fonctions
+// TEST corrigés par la VCI (étape 4) -> K_IJ = Σ_K B̂_I(X_K)ᵀ C B_J(X_K) V0_K,
+// non symétrique (Petrov-Galerkin : fonctions d'essai inchangées).
+SpMat assembleStiffness(const ParticleSet& p, const VoigtMat& C, const std::vector<Vec>* testGrad = nullptr);
 
 // Rigidité de la formulation choisie (DNI et SPG : K ; SPG_GRAD : Pᵀ K P)
 SpMat stiffnessFor(Formulation f, const SpMat& K, const SmoothingOperator& S);
@@ -125,7 +128,7 @@ struct StaticResult {
 //     [ C   0  ] [ λ ] = [ g ]       C = lignes de T des ddl imposés
 // λ = réactions d'appui [N]. Résolution par LU creuse.
 StaticResult solveStatic(const ParticleSet& p, const SmoothingOperator& S, const ElasticMaterial& mat,
-                         Formulation form, const StaticProblem& pb);
+                         Formulation form, const StaticProblem& pb, const std::vector<Vec>* testGrad = nullptr);
 
 // Déformation en chaque particule à partir des coefficients Ũ
 std::vector<VoigtVec> strainsFrom(const ParticleSet& p, const SmoothingOperator& S, Formulation form,

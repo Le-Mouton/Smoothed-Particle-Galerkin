@@ -29,7 +29,8 @@ VecB basis(const Vec& xi, double a) {
 } // namespace
 
 bool evalRK(const Vec& x, const std::vector<Vec>& XJ, double a, std::vector<double>& psi,
-            std::vector<Vec>& dpsi, double* rcond) {
+            std::vector<Vec>& dpsi, double* rcond, double rcondMin) {
+  if (rcondMin <= 0.0) rcondMin = kRcondMin;
   const int n = static_cast<int>(XJ.size());
   psi.assign(n, 0.0);
   dpsi.assign(n, Vec::Zero());
@@ -67,7 +68,7 @@ bool evalRK(const Vec& x, const std::vector<Vec>& XJ, double a, std::vector<doub
   const double rc = (lmax > 0.0) ? eig.eigenvalues().minCoeff() / lmax : 0.0;
   if (rcond) *rcond = rc;
 
-  if (!(rc > kRcondMin)) {
+  if (!(rc > rcondMin)) {
     // Repli de Shepard : on normalise simplement le noyau. Les constantes sont
     // reproduites, pas les champs linéaires ; gradient mis à zéro.
     double s = 0.0;
@@ -101,7 +102,7 @@ bool evalRK(const Vec& x, const std::vector<Vec>& XJ, double a, std::vector<doub
   return true;
 }
 
-RKStats computeRK(ParticleSet& p, double a) {
+RKStats computeRK(ParticleSet& p, double a, const std::vector<char>* strict, double strictRcond) {
   const int n = p.size();
   p.psi.assign(p.nbr.size(), 0.0);
   p.dpsi.assign(p.nbr.size(), Vec::Zero());
@@ -118,12 +119,18 @@ RKStats computeRK(ParticleSet& p, double a) {
     // Positions de référence des voisins de K (K inclus, il est dans sa liste)
     std::vector<Vec> XJ;
     XJ.reserve(p.off[K + 1] - p.off[K]);
-    for (int e = p.off[K]; e < p.off[K + 1]; ++e) XJ.push_back(p.X0[p.nbr[e]]);
+    const std::vector<Vec>& XR = p.refPos(); // X0, ou Xr après un recalcul (étape 5)
+    for (int e = p.off[K]; e < p.off[K + 1]; ++e) XJ.push_back(XR[p.nbr[e]]);
 
     std::vector<double> psi;
     std::vector<Vec> dpsi;
     double rc = 1.0;
-    const bool ok = evalRK(p.X0[K], XJ, a, psi, dpsi, &rc);
+    // strict[K] : 1 = particule ayant perdu des liens (rupture, fiche 07b) : seuil
+    // strict sur M ; 2 = débris (trop peu de voisins, voir resetKernel) : Shepard,
+    // gradient nul. rcondMin = 2 > 1 force le repli de Shepard.
+    const char sk = strict ? (*strict)[K] : 0;
+    const double rcMin = sk == 2 ? 2.0 : (sk == 1 ? strictRcond : kRcondMin);
+    const bool ok = evalRK(XR[K], XJ, p.supportOf(K, a), psi, dpsi, &rc, rcMin);
     p.rkDegenerate[K] = ok ? 0 : 1;
     if (!ok) ++degenerate;
     minRc = std::min(minRc, rc);
@@ -156,14 +163,15 @@ void checkRK(const ParticleSet& p, RKStats& s, std::vector<double>* sumPsi, std:
     Vec L = Vec::Zero();      // Σ Psi_J (X_J - X_K)   (doit valoir 0)
     Vec G = Vec::Zero();      // Σ grad Psi_J          (doit valoir 0)
     Mat GL = Mat::Zero();     // Σ X_J ⊗ grad Psi_J    (doit valoir I)
+    const std::vector<Vec>& XR = p.refPos();
     for (int e = p.off[K]; e < p.off[K + 1]; ++e) {
       const int J = p.nbr[e];
       S += p.psi[e];
-      L += p.psi[e] * (p.X0[J] - p.X0[K]);
+      L += p.psi[e] * (XR[J] - XR[K]);
       G += p.dpsi[e];
       // On écrit (X_J - X_K) au lieu de X_J : identique puisque Σ grad Psi = 0,
       // mais sans perte de précision due aux grandes coordonnées.
-      GL += (p.X0[J] - p.X0[K]) * p.dpsi[e].transpose();
+      GL += (XR[J] - XR[K]) * p.dpsi[e].transpose();
     }
     const double eS = std::abs(S - 1.0);
     const double eL = L.norm() / h;   // en nombre de dx

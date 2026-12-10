@@ -32,6 +32,7 @@ set(CMAKE_POLICY_VERSION_MINIMUM 3.5 CACHE STRING "" FORCE)
 # Eigen (algèbre linéaire) : installé par Homebrew (brew install eigen)
 # ----------------------------------------------------------------------------
 find_package(Eigen3 REQUIRED NO_MODULE)
+find_package(Threads REQUIRED)
 
 # ----------------------------------------------------------------------------
 # Polyscope (visualisation 3D + Dear ImGui), téléchargé automatiquement
@@ -45,6 +46,15 @@ FetchContent_Declare(
   SYSTEM         # avertissements des en-têtes de Polyscope ignorés
 )
 FetchContent_MakeAvailable(polyscope)
+
+# toml++ (lecture des fichiers de cas, un seul en-tête), téléchargé automatiquement
+FetchContent_Declare(
+  tomlplusplus
+  GIT_REPOSITORY https://github.com/marzer/tomlplusplus.git
+  GIT_TAG        v3.4.0
+  SYSTEM
+)
+FetchContent_MakeAvailable(tomlplusplus)
 
 # ----------------------------------------------------------------------------
 # OpenMP (facultatif). Sur macOS, Apple clang a besoin de libomp de Homebrew.
@@ -71,68 +81,123 @@ if(SPG_USE_OPENMP)
 endif()
 
 # ----------------------------------------------------------------------------
-# Fonction qui crée un exécutable pour une dimension donnée
+# Bibliothèque de calcul spg_core_<dim> (SANS interface graphique) : tout le
+# solveur. L'interface, les outils et les tests sont liés dessus (le code n'est
+# compilé qu'une fois par dimension).
 # ----------------------------------------------------------------------------
-set(SPG_SOURCES
-  src/main.cpp
+set(SPG_CORE_SOURCES
   src/Particles.cpp
   src/Geometry.cpp
   src/Neighbors.cpp
   src/Solver.cpp
+  src/Analyses.cpp
+  src/SimThread.cpp
+  src/Regions.cpp
+  src/Tools.cpp
   src/VtkWriter.cpp
   src/RKShape.cpp
   src/Smoothing.cpp
   src/Elasticity.cpp
+  src/Dynamics.cpp
+  src/Plasticity.cpp
+  src/VCI.cpp
+  src/CaseParams.cpp
+  src/Cases.cpp
+  src/CaseIO.cpp
+  src/Run.cpp
 )
 
-# Options communes (dimension, Eigen, OpenMP, avertissements)
-function(spg_setup target dim)
-  target_compile_definitions(${target} PRIVATE SPG_DIM=${dim})
-  target_include_directories(${target} PRIVATE src)
-  target_link_libraries(${target} PRIVATE Eigen3::Eigen)
+function(spg_add_core dim)
+  set(lib spg_core_${dim}d)
+  add_library(${lib} STATIC ${SPG_CORE_SOURCES})
+  target_compile_definitions(${lib} PUBLIC SPG_DIM=${dim})
+  target_include_directories(${lib} PUBLIC src)
+  target_link_libraries(${lib} PUBLIC Eigen3::Eigen Threads::Threads PRIVATE tomlplusplus::tomlplusplus)
+  # dossier des fichiers de cas livrés (solver/cases)
+  target_compile_definitions(${lib} PRIVATE SPG_CASES_DIR_DEFAULT="${CMAKE_CURRENT_SOURCE_DIR}/cases")
   if(SPG_OPENMP_OK)
-    target_link_libraries(${target} PRIVATE OpenMP::OpenMP_CXX)
-    target_compile_definitions(${target} PRIVATE SPG_HAS_OPENMP=1)
+    target_link_libraries(${lib} PUBLIC OpenMP::OpenMP_CXX)
+    target_compile_definitions(${lib} PUBLIC SPG_HAS_OPENMP=1)
   endif()
+  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(${lib} PRIVATE -Wall -Wextra)
+  endif()
+endfunction()
+
+# Avertissements pour les exécutables
+function(spg_warnings target)
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
     target_compile_options(${target} PRIVATE -Wall -Wextra)
   endif()
 endfunction()
 
-# Tests unitaires (sans interface graphique) : ctest --test-dir build
+# Tests unitaires (sans interface graphique) : ctest --test-dir build/release
 enable_testing()
 # Un exécutable de test = un fichier tests/<nom>.cpp, compilé en 2D et en 3D
 function(spg_add_test name source dim)
-  add_executable(${name} ${source} src/Particles.cpp src/Geometry.cpp
-                 src/Neighbors.cpp src/RKShape.cpp src/Smoothing.cpp
-                 src/Elasticity.cpp)
-  spg_setup(${name} ${dim})
+  add_executable(${name} ${source})
+  target_link_libraries(${name} PRIVATE spg_core_${dim}d)
+  spg_warnings(${name})
   add_test(NAME ${name} COMMAND ${name})
 endfunction()
 
+# Outils sans interface (barre de Taylor, coupe)
+function(spg_add_tool name source dim)
+  add_executable(${name} ${source})
+  target_link_libraries(${name} PRIVATE spg_core_${dim}d)
+  spg_warnings(${name})
+endfunction()
+
+# Interface graphique (Polyscope + ImGui)
 function(spg_add_executable name dim)
-  add_executable(${name} ${SPG_SOURCES})
-  target_compile_definitions(${name} PRIVATE SPG_DIM=${dim})
+  add_executable(${name} src/main.cpp src/gui/App.cpp src/gui/TabCase.cpp src/gui/TabSetup.cpp src/gui/TabRegions.cpp src/gui/TabTools.cpp
+                         src/gui/TabRun.cpp src/gui/TabValidation.cpp src/gui/TabExplore.cpp src/gui/Capture.cpp)
   target_include_directories(${name} PRIVATE src)
-  target_link_libraries(${name} PRIVATE polyscope Eigen3::Eigen)
-  if(SPG_OPENMP_OK)
-    target_link_libraries(${name} PRIVATE OpenMP::OpenMP_CXX)
-    target_compile_definitions(${name} PRIVATE SPG_HAS_OPENMP=1)
-  endif()
-  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
-    target_compile_options(${name} PRIVATE -Wall -Wextra)
-  endif()
+  target_link_libraries(${name} PRIVATE spg_core_${dim}d polyscope)
+  spg_warnings(${name})
 endfunction()
 
 if(SPG_DIM STREQUAL "2" OR SPG_DIM STREQUAL "both")
+  spg_add_core(2)
   spg_add_executable(spg2d 2)
+  spg_add_test(test_cases_2d tests/test_cases.cpp 2)
   spg_add_test(test_rk_2d tests/test_rk.cpp 2)
   spg_add_test(test_smoothing_2d tests/test_smoothing.cpp 2)
   spg_add_test(test_elasticity_2d tests/test_elasticity.cpp 2)
+  spg_add_test(test_dynamics_2d tests/test_dynamics.cpp 2)
+  spg_add_test(test_large_2d tests/test_large.cpp 2)
+  spg_add_test(test_stability_2d tests/test_stability.cpp 2)
+  spg_add_test(test_plasticity_2d tests/test_plasticity.cpp 2)
+  spg_add_test(test_fracture_2d tests/test_fracture.cpp 2)
+  spg_add_test(test_conduction_2d tests/test_conduction.cpp 2)
+  spg_add_test(test_simthread_2d tests/test_simthread.cpp 2)
+  spg_add_test(test_regions_2d tests/test_regions.cpp 2)
+  spg_add_test(test_tools_2d tests/test_tools.cpp 2)
+  spg_add_tool(spg_2d tools/spg_cli.cpp 2)
+  # validation : rejoue tous les cas de solver/cases ayant des références (spg validate)
+  add_test(NAME validation_2d COMMAND spg_2d validate --livres)
 endif()
 if(SPG_DIM STREQUAL "3" OR SPG_DIM STREQUAL "both")
+  spg_add_core(3)
   spg_add_executable(spg3d 3)
+  spg_add_test(test_cases_3d tests/test_cases.cpp 3)
   spg_add_test(test_rk_3d tests/test_rk.cpp 3)
   spg_add_test(test_smoothing_3d tests/test_smoothing.cpp 3)
   spg_add_test(test_elasticity_3d tests/test_elasticity.cpp 3)
+  spg_add_test(test_dynamics_3d tests/test_dynamics.cpp 3)
+  spg_add_test(test_large_3d tests/test_large.cpp 3)
+  spg_add_test(test_stability_3d tests/test_stability.cpp 3)
+  spg_add_test(test_plasticity_3d tests/test_plasticity.cpp 3)
+  spg_add_test(test_fracture_3d tests/test_fracture.cpp 3)
+  spg_add_test(test_conduction_3d tests/test_conduction.cpp 3)
+  spg_add_test(test_simthread_3d tests/test_simthread.cpp 3)
+  spg_add_test(test_regions_3d tests/test_regions.cpp 3)
+  spg_add_test(test_tools_3d tests/test_tools.cpp 3)
+  spg_add_tool(spg_3d tools/spg_cli.cpp 3)
+  add_test(NAME validation_3d COMMAND spg_3d validate --livres)
 endif()
+
+# La commande « spg » : lance spg_3d ou spg_2d (voir tools/spg_launcher.cpp)
+add_executable(spg tools/spg_launcher.cpp)
+target_compile_definitions(spg PRIVATE SPG_CASES_DIR_DEFAULT="${CMAKE_CURRENT_SOURCE_DIR}/cases")
+spg_warnings(spg)

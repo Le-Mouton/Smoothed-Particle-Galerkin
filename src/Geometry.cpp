@@ -60,8 +60,11 @@ void generateParticles(const GeometryParams& g, double rho0, ParticleSet& p) {
 
   // Nombre de cellules dans chaque direction (au moins 1)
   std::array<int, 3> cnt = {1, 1, 1};
+  // espacement par axe : dx partout, sauf dzAxis (> 0) sur le dernier axe
+  std::array<double, 3> h = {g.dx, g.dx, g.dx};
+  if (g.dzAxis > 0) h[DIM - 1] = g.dzAxis;
   for (int d = 0; d < DIM; ++d)
-    cnt[d] = std::max(1, static_cast<int>(std::lround((shape.hi[d] - shape.lo[d]) / g.dx)));
+    cnt[d] = std::max(1, static_cast<int>(std::lround((shape.hi[d] - shape.lo[d]) / h[d])));
 
   // On collecte d'abord les positions, puis on alloue l'ensemble.
   std::vector<Vec> pts;
@@ -74,8 +77,8 @@ void generateParticles(const GeometryParams& g, double rho0, ParticleSet& p) {
           // Si la longueur n'est pas un multiple de dx (ex. 2R/dx = 15.2), la
           // grille ne remplit pas exactement la boîte : on la centre (marge
           // égale des deux côtés) pour garder la symétrie de la pièce.
-          const double margin = 0.5 * ((shape.hi[d] - shape.lo[d]) - cnt[d] * g.dx);
-          q[d] = shape.lo[d] + margin + (ijk[d] + 0.5) * g.dx; // centre de la cellule
+          const double margin = 0.5 * ((shape.hi[d] - shape.lo[d]) - cnt[d] * h[d]);
+          q[d] = shape.lo[d] + margin + (ijk[d] + 0.5) * h[d]; // centre de la cellule
         }
         if (shape.inside(q)) pts.push_back(q);
       }
@@ -83,7 +86,7 @@ void generateParticles(const GeometryParams& g, double rho0, ParticleSet& p) {
   const int n = static_cast<int>(pts.size());
   p.resize(n);
   p.dx = g.dx;
-  const double V0 = std::pow(g.dx, DIM);
+  const double V0 = std::pow(g.dx, DIM - 1) * h[DIM - 1];
 
   // Grille perturbée (option "Random grid") : chaque particule est décalée au
   // hasard de ±0.3 dx dans chaque direction. Graine fixe -> même nuage à

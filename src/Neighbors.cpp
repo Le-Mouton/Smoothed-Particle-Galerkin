@@ -1,4 +1,5 @@
 #include "Neighbors.hpp"
+#include "Kernel.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -7,15 +8,26 @@ void CellGrid::build(const std::vector<Vec>& pts, double hh) {
   h = hh;
   const int n = static_cast<int>(pts.size());
 
-  // 1) Boîte englobante des points
+  // 1) Boîte englobante des points (positions non finies ignorées : calcul divergé)
   Vec lo = Vec::Constant(0.0), hi = Vec::Constant(0.0);
-  if (n > 0) {
-    lo = pts[0];
-    hi = pts[0];
-    for (const Vec& q : pts) {
-      lo = lo.cwiseMin(q);
-      hi = hi.cwiseMax(q);
-    }
+  bool first = true;
+  for (const Vec& q : pts) {
+    if (!q.allFinite()) continue;
+    if (first) lo = hi = q, first = false;
+    lo = lo.cwiseMin(q);
+    hi = hi.cwiseMax(q);
+  }
+  // Nombre de cellules borné : si des particules partent très loin (calcul qui
+  // explose), une grille de côté h aurait des milliards de cellules (plantage
+  // « length_error » de l'interface, décembre 2026). On agrandit alors les
+  // cellules : la recherche reste exacte (côté >= rayon), seulement plus lente.
+  if (!(h > 0) || !std::isfinite(h)) h = 1.0;
+  const double maxCells = 8.0 * std::max(n, 1) + 64;
+  for (int it = 0; it < 200; ++it) {
+    double total = 1;
+    for (int d = 0; d < DIM; ++d) total *= std::floor((hi[d] - lo[d]) / h) + 1;
+    if (total <= maxCells) break;
+    h *= 2;
   }
   for (int d = 0; d < 3; ++d) {
     origin[d] = (d < DIM) ? lo[d] : 0.0;
@@ -46,17 +58,21 @@ void CellGrid::cellOf(const Vec& p, int c[3]) const {
       c[d] = 0;
       continue;
     }
-    const int v = static_cast<int>(std::floor((p[d] - origin[d]) / h));
-    c[d] = std::clamp(v, 0, dims[d] - 1);
+    const double f = std::floor((p[d] - origin[d]) / h);
+    c[d] = std::isfinite(f) ? static_cast<int>(std::clamp(f, 0.0, double(dims[d] - 1))) : 0;
   }
 }
 
 void buildNeighbors(ParticleSet& p, double radius) {
   const int n = p.size();
-  const double r2 = radius * radius;
 
+  // Positions de référence du noyau (X0, ou Xr après un recalcul, étape 5) et
+  // rayon propre à chaque particule si p.supp est rempli (radius = le plus grand)
+  const std::vector<Vec>& XR = p.refPos();
+  if (!p.supp.empty())
+    for (double r : p.supp) radius = std::max(radius, r);
   CellGrid grid;
-  grid.build(p.X0, radius);
+  grid.build(XR, radius * kernel::maxAxisScale()); // support anisotrope : plus grand demi-axe
 
   // Passe 1 : on compte les voisins de chaque particule (en parallèle).
   // On part de 1 : la particule elle-même fait partie de sa liste.
@@ -66,8 +82,9 @@ void buildNeighbors(ParticleSet& p, double radius) {
 #endif
   for (int i = 0; i < n; ++i) {
     int c = 1;
-    grid.forEachNear(p.X0[i], [&](int j) {
-      if (j != i && (p.X0[j] - p.X0[i]).squaredNorm() <= r2) ++c;
+    const double ri = p.supportOf(i, radius);
+    grid.forEachNear(XR[i], [&](int j) {
+      if (j != i && kernel::inSupport(XR[j] - XR[i], ri)) ++c;
     });
     count[i] = c;
   }
@@ -85,8 +102,9 @@ void buildNeighbors(ParticleSet& p, double radius) {
   for (int i = 0; i < n; ++i) {
     int w = p.off[i];
     p.nbr[w++] = i; // la particule elle-même en premier
-    grid.forEachNear(p.X0[i], [&](int j) {
-      if (j != i && (p.X0[j] - p.X0[i]).squaredNorm() <= r2) p.nbr[w++] = j;
+    const double ri = p.supportOf(i, radius);
+    grid.forEachNear(XR[i], [&](int j) {
+      if (j != i && kernel::inSupport(XR[j] - XR[i], ri)) p.nbr[w++] = j;
     });
     std::sort(p.nbr.begin() + p.off[i] + 1, p.nbr.begin() + p.off[i + 1]); // ordre reproductible
   }

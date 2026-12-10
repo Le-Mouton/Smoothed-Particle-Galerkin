@@ -1,0 +1,140 @@
+# Cas du solveur SPG (unites SI). Toute cle absente prend sa valeur par defaut.
+# Format : docs/etapes/08_logiciel.md
+id = "taylor_frottement_eos"
+titre = "Barre de Taylor cuivre, frottement mu = 0.1 + EOS Mie-Gruneisen"
+etape = "7a"
+attendu = "3D : pied plus etroit qu'a mu = 0 (Df ~ 13.4 mm), Lf ~ 17.45 mm (fiche 07a)"
+dimension = 0           # 0 : 2D et 3D ; 2 ou 3 : reserve a cette dimension
+
+[geometrie]
+forme = "barre_taylor"        # boite | cylindre | barre_taylor (axe long = dernier axe)
+Lx = 0.01
+Ly = 0.01
+Lz = 0.01   # boite [m]
+rayon = 0.0038
+longueur = 0.0254   # cylindre, barre [m]
+dx = 0.0005          # espacement des particules [m]
+dx_2d = 0.00025       # dx utilise en 2D [m]
+dz_axe = 0.0       # > 0 : espacement selon l'axe long [m]
+grille_perturbee = false
+
+[materiau]
+base = "cuivre_OFHC"   # cuivre_OFHC | aluminium_6061T6 | onde_elastique
+nom = "Cuivre OFHC"
+rho0 = 8960.0   # [kg/m3]
+E = 1.24e+11   # [Pa]
+nu = 0.34
+plasticite = true   # J2 + Johnson-Cook (grandes transformations)
+A = 9e+07
+B = 2.92e+08   # [Pa]
+n = 0.31
+C = 0.025
+m = 1.09
+eps0_point = 1.0   # [1/s]
+T_ambiante = 298.0
+T_fusion = 1356.0   # [K]
+cp = 383.0   # [J/(kg K)]
+beta = 0.9   # Taylor-Quinney
+kappa = 386.0   # conductivite [W/(m K)]
+eos = true   # pression par Mie-Gruneisen
+eos_C0 = 3940.0
+eos_S1 = 1.489
+eos_S2 = 0.0
+eos_S3 = 0.0
+eos_gamma0 = 2.02
+eos_a = 0.47
+
+[methode]
+support_d = 1.8   # support a = d dx
+support_boite = false
+schema = "MC-SPG"   # MC-SPG | DNI
+positions = "interpolees"
+vci = false
+cinematique = "grandes"   # grandes | petites
+smstep = 15   # recalcul du noyau tous les N pas
+dt_auto = true
+S = 0.4   # dt = S x support / c
+dt_facteur = 0.3   # si dt_auto = false : dt = facteur x dx / c
+recalcul_vitesse = "MATCH"
+iterations_match = 1
+mesure_vitesse = "plastique"
+tau_filtre = 1e-06   # [s]
+symetrie = false   # mur sans frottement remplace par la barre miroir (choc symetrique)
+
+[physique]
+rupture = false   # rupture par liens (etape 7b)
+FS = 0.4
+STRETCH = 1.2
+conduction = false   # etape 7c
+thermique_tous_les = 0   # 0 : schema decale de Pan
+
+[conditions]
+vitesse_initiale = [0.0, 0.0, 0.0]   # [m/s]
+vitesse_initiale_axe_long = -190.0   # axe long : z en 3D, y en 2D
+v0_lineaire_axe = "aucun"
+v0_lineaire_amplitude = 0.0
+gravite = [0.0, 0.0, 0.0]   # [m/s2]
+gravite_axe_long = 0.0   # axe long : z en 3D, y en 2D
+temperature_initiale = 0.0   # [K] (0 : T ambiante du materiau)
+temperature_cos_amplitude = 0.0   # [K] : + A cos(pi s / L) selon l'axe ci-dessous
+temperature_cos_axe = "aucun"
+vitesse_angulaire = 0.0   # [rad/s] rotation rigide initiale dans le plan (x, y)
+
+[conditions.mur]
+actif = true
+axe = "long"
+position = 0.0
+frottement = 0.1
+
+[conditions.outil]   # plan rigide mobile (coupe, etape 7b)
+actif = false
+axe = "long"
+sens = 1.0
+position = 0.0
+vitesse = 0.0
+axe_limite = "aucun"
+limite_min = 0.0
+profondeur = 1e+30
+frottement = 0.0
+t_rampe = 0.0   # [s] montee en vitesse (0 : immediate)
+
+[simulation]
+t_final = 8e-05   # [s]
+thermique_seule = false   # conduction seule, mecanique figee (etape 7c)
+analyse = "dynamique"   # dynamique | fonctions_forme | lissage | patch_test | poutre | spectre (etapes 1 a 3)
+
+[sorties]
+vtk_auto = true
+vtk_intervalle = 5e-06   # [s]
+mesures = ["Lf", "Df", "W"]   # mesures propres au cas (liste : docs/etapes/08_logiciel.md)
+
+# Valeurs attendues (validation) : valeur + tolerance relative, ou maximum, ou minimum ;
+# dimension = 2 ou 3 : la reference ne vaut que dans cette dimension
+[[reference]]
+mesure = "Lf"
+valeur = 0.01732
+tolerance = 0.01
+dimension = 3
+source = "non-regression dx 0.5 mm (9 dec. 2026) ; fiche 07a : le frottement retrecit le pied"
+
+[[reference]]
+mesure = "Df"
+valeur = 0.01299
+tolerance = 0.02
+dimension = 3
+source = "non-regression dx 0.5 mm (9 dec. 2026) ; fiche 07a : le frottement retrecit le pied"
+
+[[reference]]
+mesure = "W"
+valeur = 0.00973
+tolerance = 0.02
+dimension = 3
+source = "non-regression dx 0.5 mm (9 dec. 2026) ; fiche 07a : le frottement retrecit le pied"
+
+[[reference]]
+mesure = "Df"
+valeur = 0.0199
+tolerance = 0.02
+dimension = 2
+source = "non-regression dx 0.25 mm (2D)"
+

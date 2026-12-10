@@ -41,13 +41,19 @@ struct RKStats {
 //   dpsi[j] = grad Psi_J(x)   [1/m]
 // Renvoie false si M est (quasi) singulière : on utilise alors le repli de
 // Shepard Psi_J = phi_J / Σ phi (qui ne reproduit que les constantes) et
-// grad Psi = 0. rcond (facultatif) reçoit λmin/λmax de M.
+// grad Psi = 0. rcond (facultatif) reçoit λmin/λmax de M ; rcondMin = seuil
+// de singularité (<= 0 : défaut 1e-10).
 bool evalRK(const Vec& x, const std::vector<Vec>& XJ, double a, std::vector<double>& psi,
-            std::vector<Vec>& dpsi, double* rcond = nullptr);
+            std::vector<Vec>& dpsi, double* rcond = nullptr, double rcondMin = 0.0);
 
 // Calcule p.psi et p.dpsi pour toutes les particules (en parallèle), en
 // configuration de référence X0. a = rayon de support [m].
-RKStats computeRK(ParticleSet& p, double a);
+// strict (facultatif, étape 7b) : particules pour lesquelles on exige
+// λmin/λmax > strictRcond, sinon repli de Shepard. Sert aux particules qui ont
+// perdu des liens : avec quelques voisins presque alignés, M est presque
+// singulière, ψ et ∇ψ deviennent énormes et le calcul diverge (fiche 07b §3).
+RKStats computeRK(ParticleSet& p, double a, const std::vector<char>* strict = nullptr,
+                  double strictRcond = 1e-3);
 
 // Vérifie les conditions de reproduction et remplit les erreurs de RKStats.
 // Si sumPsi / linErr ne sont pas nuls, y écrit les valeurs par particule

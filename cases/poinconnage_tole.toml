@@ -1,0 +1,105 @@
+# Poinconnage (decoupage) d'une tole par un OUTIL rigide : fiche 10.
+# Format : docs/etapes/08_logiciel.md, 09_regions_CL_CI.md, 10_outils_rigides_contact.md
+#
+# 2D = deformations planes : c'est le decoupage d'une bande infiniment longue
+# (cisaillage), coupe perpendiculaire au bord du poincon. Demi-modele : plan de
+# symetrie x = 0 (rouleau).
+#
+#   tole       : cuivre OFHC, 1 mm d'epaisseur, 6 mm de demi-largeur, Johnson-Cook
+#                + rupture par liens (fiche 07b) ;
+#   poincon    : poincon plat de demi-largeur 1 mm, bord arrondi 0.05 mm, descend
+#                a 5 m/s (rampe de 2 us) ;
+#   matrice    : trou de demi-largeur 1.08 mm (jeu 0.08 mm = 8 % de l'epaisseur) ;
+#   serre-flan : "matrice" retournee posee sur la tole, trou de 1.15 mm, fixe.
+# Les surfaces des outils passent par les CENTRES des particules de bord (la
+# couche de bord porte dx/2 de matiere au-dela de son centre).
+# Le poincon et la matrice ne sont PAS des particules : ce sont des surfaces
+# rigides analytiques (distance signee) ; une particule qui y entre est remise
+# sur la surface, sa vitesse normale devient celle de l'outil.
+id = "poinconnage_tole"
+titre = "Poinconnage d'une tole : poincon plat, matrice, serre-flan (outils rigides avec contact)"
+etape = "10"
+attendu = "l'effort monte (flexion puis plastification), plafonne vers 180 kN/m, chute vers 1.5 mm de course ; les liens cassent dans la bande de cisaillement entre le bord du poincon et celui de la matrice ; le flan se detache (morceaux = 2)"
+dimension = 2
+
+[geometrie]
+forme = "boite"
+Lx = 0.006
+Ly = 0.001
+Lz = 0.001
+dx = 0.05e-3
+
+[materiau]
+base = "cuivre_OFHC"
+plasticite = true
+
+[methode]
+cinematique = "grandes"
+
+[physique]
+rupture = true            # FS = 0.4, STRETCH = 1.2 (fiche 07b)
+
+[[conditions.region]]
+nom = "symetrie"          # plan x = 0
+forme = "tranche"
+axe = "x"
+cote = "min"
+
+[[conditions.cl]]
+region = "symetrie"
+type = "encastre"
+composantes = ["x"]       # rouleau : u_x = 0 seulement
+
+[[conditions.fonction]]
+nom = "demarrage"
+type = "rampe"
+duree = 2e-06             # [s]
+profil = "cosinus"
+
+[[outil]]
+nom = "poincon"
+forme = "poincon"         # cylindre plat (3D) / bande plate (2D)
+position = [0.0, 0.0, 0.0]
+position_axe_long = 0.000975   # face du poincon = centres de la couche du dessus [m]
+axe = "-long"             # vers la matiere : vers le bas
+rayon = 0.001             # demi-largeur [m]
+rayon_bord = 5e-05        # [m]
+longueur = 0.003          # [m]
+vitesse = [0.0, 0.0, 0.0]
+vitesse_axe_long = -5.0   # [m/s] le long de l'axe "long" (y en 2D)
+fonction = "demarrage"
+frottement = 0.1
+
+[[outil]]
+nom = "matrice"
+forme = "matrice"         # anneau : trou de rayon_interieur, face d'appui plane
+position = [0.0, 0.0, 0.0]
+position_axe_long = 2.5e-05    # face = centres de la couche du dessous
+axe = "long"              # vers la matiere : vers le haut
+rayon_interieur = 0.00108 # jeu 0.08 mm
+rayon_bord = 5e-05
+longueur = 0.002
+frottement = 0.1
+
+[[outil]]
+nom = "serre_flan"
+forme = "matrice"
+position = [0.0, 0.0, 0.0]
+position_axe_long = 0.000975
+axe = "-long"
+rayon_interieur = 0.00115
+rayon_bord = 5e-05
+longueur = 0.002
+frottement = 0.1
+
+[simulation]
+t_final = 3.8e-04         # course 1.9 mm : le flan se detache vers 1.6 mm
+
+[sorties]
+vtk_auto = false
+mesures = ["morceaux"]
+
+[[reference]]
+mesure = "morceaux"
+minimum = 2
+source = "comportement attendu : le flan se detache de la tole"

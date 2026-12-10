@@ -1,0 +1,130 @@
+# Cas du solveur SPG (unites SI). Toute cle absente prend sa valeur par defaut.
+# Format : docs/etapes/08_logiciel.md
+id = "coupe_orthogonale"
+titre = "Coupe orthogonale simplifiee (2D)"
+etape = "7b"
+attendu = "separation le long de la ligne de coupe, debris ; Fx moyen ~ 1.7 MN/m a dx 0.2 mm (fiche 07b)"
+dimension = 2           # 0 : 2D et 3D ; 2 ou 3 : reserve a cette dimension
+
+[geometrie]
+forme = "boite"        # boite | cylindre | barre_taylor (axe long = dernier axe)
+Lx = 0.02
+Ly = 0.004
+Lz = 0.004   # boite [m]
+rayon = 0.0038
+longueur = 0.0254   # cylindre, barre [m]
+dx = 0.0002          # espacement des particules [m]
+dz_axe = 0.0       # > 0 : espacement selon l'axe long [m]
+grille_perturbee = false
+
+[materiau]
+base = "cuivre_OFHC"   # cuivre_OFHC | aluminium_6061T6 | onde_elastique
+nom = "Cuivre OFHC"
+rho0 = 8960.0   # [kg/m3]
+E = 1.24e+11   # [Pa]
+nu = 0.34
+plasticite = true   # J2 + Johnson-Cook (grandes transformations)
+A = 9e+07
+B = 2.92e+08   # [Pa]
+n = 0.31
+C = 0.025
+m = 1.09
+eps0_point = 1.0   # [1/s]
+T_ambiante = 298.0
+T_fusion = 1356.0   # [K]
+cp = 383.0   # [J/(kg K)]
+beta = 0.9   # Taylor-Quinney
+kappa = 386.0   # conductivite [W/(m K)]
+eos = false   # pression par Mie-Gruneisen
+eos_C0 = 3940.0
+eos_S1 = 1.489
+eos_S2 = 0.0
+eos_S3 = 0.0
+eos_gamma0 = 2.02
+eos_a = 0.47
+
+[methode]
+support_d = 1.8   # support a = d dx
+support_boite = false
+schema = "MC-SPG"   # MC-SPG | DNI
+positions = "interpolees"
+vci = false
+cinematique = "grandes"   # grandes | petites
+smstep = 15   # recalcul du noyau tous les N pas
+dt_auto = true
+S = 0.4   # dt = S x support / c
+dt_facteur = 0.3   # si dt_auto = false : dt = facteur x dx / c
+recalcul_vitesse = "MATCH"
+iterations_match = 1
+mesure_vitesse = "plastique"
+tau_filtre = 1e-06   # [s]
+symetrie = false   # mur sans frottement remplace par la barre miroir (choc symetrique)
+
+[physique]
+rupture = true   # rupture par liens (etape 7b)
+FS = 0.4
+STRETCH = 1.2
+conduction = false   # etape 7c
+thermique_tous_les = 0   # 0 : schema decale de Pan
+
+[conditions]
+vitesse_initiale = [0.0, 0.0, 0.0]   # [m/s]
+vitesse_initiale_axe_long = 0.0   # axe long : z en 3D, y en 2D
+v0_lineaire_axe = "aucun"
+v0_lineaire_amplitude = 0.0
+gravite = [0.0, 0.0, 0.0]   # [m/s2]
+gravite_axe_long = 0.0   # axe long : z en 3D, y en 2D
+temperature_initiale = 0.0   # [K] (0 : T ambiante du materiau)
+temperature_cos_amplitude = 0.0   # [K] : + A cos(pi s / L) selon l'axe ci-dessous
+temperature_cos_axe = "aucun"
+vitesse_angulaire = 0.0   # [rad/s] rotation rigide initiale dans le plan (x, y)
+
+[conditions.mur]
+actif = false
+axe = "long"
+position = 0.0
+frottement = 0.0
+
+[conditions.outil]   # plan rigide mobile (coupe, etape 7b)
+actif = true
+axe = "x"
+sens = 1.0
+position = 0.0
+vitesse = 20.0
+axe_limite = "long"
+limite_min = 0.003
+profondeur = 0.00015000000000000001
+frottement = 0.5
+t_rampe = 0.0   # [s] montee en vitesse (0 : immediate)
+
+[[conditions.cl]]
+axe = "long"
+cote = "min"
+epaisseur_dx = 1.5   # en nombre de dx
+type = "encastre"
+
+[[conditions.cl]]
+axe = "x"
+cote = "max"
+epaisseur_dx = 1.5   # en nombre de dx
+type = "encastre"
+
+[simulation]
+t_final = 0.0004   # [s]
+thermique_seule = false   # conduction seule, mecanique figee (etape 7c)
+analyse = "dynamique"   # dynamique | fonctions_forme | lissage | patch_test | poutre | spectre (etapes 1 a 3)
+
+[sorties]
+vtk_auto = true
+vtk_intervalle = 1e-05   # [s]
+mesures = ["Fx_outil_moyen"]   # mesures propres au cas (liste : docs/etapes/08_logiciel.md)
+
+# Valeurs attendues (validation) : valeur + tolerance relative, ou maximum, ou minimum ;
+# dimension = 2 ou 3 : la reference ne vaut que dans cette dimension
+[[reference]]
+mesure = "Fx_outil_moyen"
+valeur = 1.71e+06
+tolerance = 0.05
+dimension = 2
+source = "fiche 07b (dx 0.2 mm, FS 0.4) ; force peu sensible a FS"
+

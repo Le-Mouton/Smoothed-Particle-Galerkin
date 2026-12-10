@@ -11,9 +11,15 @@ void ParticleSet::resize(int n) {
   V0.assign(n, 0.0);
   rho.assign(n, 0.0);
   epsp.assign(n, 0.0);
+  epspRate.assign(n, 0.0);
+  T.assign(n, 293.0);
   damage.assign(n, 0.0);
+  contact.assign(n, 0);
+  contactEver.assign(n, 0);
+  contactMask.assign(n, 0u);
   sigma.assign(n, Eigen::Matrix3d::Zero());
   bcType.assign(n, BC_FREE);
+  bcMask.assign(n, 0);
   bcValue.assign(n, Vec::Zero());
   off.assign(n + 1, 0); // aucun voisin tant que buildNeighbors n'a pas tourné
   nbr.clear();
@@ -22,6 +28,8 @@ void ParticleSet::resize(int n) {
   dpsi.clear();
   rkDegenerate.assign(n, 0);
   mRS.assign(n, 0.0);
+  Xr.clear();
+  supp.clear();
 }
 
 void ParticleSet::clear() {

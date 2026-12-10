@@ -61,6 +61,11 @@ bool writeVtu(const std::string& path, const ParticleSet& p, double time) {
   scalarArray(f, "Float64", "epsp", n, [&](int i) { return p.epsp[i]; });
   scalarArray(f, "Float64", "damage", n, [&](int i) { return p.damage[i]; });
   scalarArray(f, "Float64", "mass", n, [&](int i) { return p.m[i]; });
+  // contact avec les outils (fiche 10) : n° de l'outil au dernier pas / premier outil touché (0 : aucun)
+  if ((int)p.contact.size() == n) {
+    scalarArray(f, "Int32", "contact", n, [&](int i) { return p.contact[i]; });
+    scalarArray(f, "Int32", "contact_deja", n, [&](int i) { return p.contactEver[i]; });
+  }
   scalarArray(f, "UInt8", "bcType", n, [&](int i) { return static_cast<int>(p.bcType[i]); });
   f << "      </PointData>\n";
 

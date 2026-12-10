@@ -115,7 +115,8 @@ SpMat expandToDofs(const SpMat& T) {
 // Assemblage de K (éq. 29) : pour chaque particule d'intégration K, tous les
 // couples (I, J) de ses voisins reçoivent le bloc B_Iᵀ C B_J V0_K (DIM x DIM).
 // -----------------------------------------------------------------------------
-SpMat assembleStiffness(const ParticleSet& p, const VoigtMat& C) {
+SpMat assembleStiffness(const ParticleSet& p, const VoigtMat& C, const std::vector<Vec>* testGrad) {
+  const bool vci = testGrad && testGrad->size() == p.dpsi.size();
   const int n = p.size();
   std::vector<Eigen::Triplet<double>> trip;
   size_t guess = 0;
@@ -123,20 +124,23 @@ SpMat assembleStiffness(const ParticleSet& p, const VoigtMat& C) {
   trip.reserve(guess);
 
   std::vector<Eigen::Matrix<double, NV, DIM>> B;      // B_J(X_K) pour les voisins J de K
+  std::vector<Eigen::Matrix<double, NV, DIM>> Bt;     // B̂_I(X_K) des fonctions test (= B sans VCI)
   std::vector<Eigen::Matrix<double, NV, DIM>> CBV;    // C B_J V0_K (calculé une fois)
   for (int K = 0; K < n; ++K) {
     const int b = p.off[K], e = p.off[K + 1];
     B.resize(e - b);
     CBV.resize(e - b);
+    Bt.resize(e - b);
     for (int s = b; s < e; ++s) {
       B[s - b] = strainMatrix(p.dpsi[s]);
+      Bt[s - b] = vci ? strainMatrix((*testGrad)[s]) : B[s - b];
       CBV[s - b] = C * B[s - b] * p.V0[K];
     }
     for (int si = b; si < e; ++si) {
       const int I = p.nbr[si];
       for (int sj = b; sj < e; ++sj) {
         const int J = p.nbr[sj];
-        const Eigen::Matrix<double, DIM, DIM> blk = B[si - b].transpose() * CBV[sj - b];
+        const Eigen::Matrix<double, DIM, DIM> blk = Bt[si - b].transpose() * CBV[sj - b];
         for (int r = 0; r < DIM; ++r)
           for (int c = 0; c < DIM; ++c) trip.emplace_back(DIM * I + r, DIM * J + c, blk(r, c));
       }
@@ -177,7 +181,7 @@ std::vector<VoigtVec> strainsFrom(const ParticleSet& p, const SmoothingOperator&
 
 // -----------------------------------------------------------------------------
 StaticResult solveStatic(const ParticleSet& p, const SmoothingOperator& S, const ElasticMaterial& mat,
-                         Formulation form, const StaticProblem& pb) {
+                         Formulation form, const StaticProblem& pb, const std::vector<Vec>* testGrad) {
   StaticResult R;
   const int n = p.size(), nd = DIM * n;
   if (n == 0 || !S.ok || S.size() != n) {
@@ -186,7 +190,7 @@ StaticResult solveStatic(const ParticleSet& p, const SmoothingOperator& S, const
   }
   auto t0 = std::chrono::steady_clock::now();
   const VoigtMat C = elasticityMatrix(mat);
-  const SpMat K = stiffnessFor(form, assembleStiffness(p, C), S);
+  const SpMat K = stiffnessFor(form, assembleStiffness(p, C, testGrad), S);
 
   // Second membre f = Tfᵀ F : test functions Psi (DNI, SPG) ou Φ (variante)
   Eigen::VectorXd F = Eigen::VectorXd::Zero(nd);

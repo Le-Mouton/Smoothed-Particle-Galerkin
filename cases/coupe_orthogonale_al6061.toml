@@ -1,0 +1,103 @@
+# Coupe orthogonale de l'Al 6061-T6 par une arete rigide (fiche 11, etape A vers le fraisage).
+# Format : docs/etapes/08_logiciel.md, 09_regions_CL_CI.md, 10_outils_rigides_contact.md
+#
+# 2D = deformations planes : l'arete est infiniment longue (largeur de coupe 1 m :
+# les efforts sont en N/m). Remplace le cas coupe_orthogonale de l'etape 7b (outil
+# plan, ancien format), garde pour la non-regression.
+#
+#   piece : 1.5 x 0.5 mm, encastree en bas et a gauche ;
+#   outil : arete rigide (angle de coupe 10 deg, depouille 7 deg, rayon d'arete
+#           10 um), avance vers -x a Vc = 4.19 m/s (vitesse de la pointe de la
+#           fraise de Wu et al. 2018 : pi x 10 mm x 8000 tr/min) ;
+#   epaisseur coupee h = 0.1 mm ; frottement de Coulomb mu = 0.5 (Wu et al.) ;
+#   rupture par liens FS = 0.4, STRETCH = 1.2 ; echauffement adiabatique (pas de conduction).
+# HYPOTHESES (non tirees d'un essai) : gamma = 10 deg, alpha = 7 deg, r_beta = 10 um.
+# Les angles ne sont PAS recales sur un resultat attendu.
+# Convergence : --set geometrie.dx=2e-5 (h/dx = 5), 1e-5 (10, ce fichier), 5e-6 (20).
+id = "coupe_orthogonale_al6061"
+titre = "Coupe orthogonale Al 6061-T6 : arete rigide, copeau, efforts de coupe (2D)"
+etape = "11"
+attendu = "un copeau continu se forme et glisse sur la face de coupe ; Fc et Ff se stabilisent apres ~0.3 mm de course ; angle de cisaillement entre Lee-Shaffer (28 deg) et Merchant (37 deg) ; Kc de l'ordre de 500 a 1000 N/mm2"
+dimension = 2
+
+[geometrie]
+forme = "boite"
+Lx = 0.0015
+Ly = 0.0005
+Lz = 0.0005
+dx = 1e-05
+
+[materiau]
+base = "aluminium_6061T6"
+# Johnson-Cook : valeurs les plus citees pour l'Al 6061-T6, attribuees a Lesuer, Kay et
+# LeBlanc (LLNL, UCRL-JC-134118 ; citees "Lesuer 2000") ; non verifiees dans la source
+E = 6.89e+10
+nu = 0.33
+rho0 = 2700.0
+plasticite = true
+A = 3.241e+08
+B = 1.138e+08
+n = 0.42
+C = 0.002
+m = 1.34
+eps0_point = 1.0
+T_ambiante = 294.0
+T_fusion = 925.0
+cp = 896.0
+kappa = 167.0
+beta = 0.9
+
+[methode]
+cinematique = "grandes"
+# Pas de temps : S = 0.2 au lieu de 0.4 (defaut). Les particules du copeau qui ont perdu
+# des voisins ont des gradients RK plus grands, donc un pas stable plus petit. A h/dx = 5
+# avec S = 0.4, une oscillation y croit d'un pas sur l'autre et cree de l'energie (bilan
+# 36 %). Raison de stabilite seulement (fiche 11 § 5), pas un recalage sur un resultat.
+S = 0.2
+
+[physique]
+rupture = true
+FS = 0.4
+STRETCH = 1.2
+
+[[conditions.region]]
+nom = "fond"
+forme = "tranche"
+axe = "long"
+cote = "min"
+epaisseur_dx = 1.5
+
+[[conditions.region]]
+nom = "gauche"
+forme = "tranche"
+axe = "x"
+cote = "min"
+epaisseur_dx = 1.5
+
+[[conditions.cl]]
+region = "fond"
+type = "encastre"
+
+[[conditions.cl]]
+region = "gauche"
+type = "encastre"
+
+[[outil]]
+nom = "arete"
+forme = "arete"
+position = [0.00153, 0.0004, 0.0]   # pointe (vive) : 0.1 mm sous le haut de la piece [m]
+axe = "-x"                 # vitesse de coupe
+cote_copeau = [0.0, 1.0, 0.0]
+angle_coupe = 10.0         # gamma [degres] (hypothese)
+angle_depouille = 7.0      # alpha [degres] (hypothese)
+rayon_bord = 1e-05         # r_beta [m] (hypothese, >= dx/2)
+longueur = 0.0006          # face de coupe [m]
+longueur_depouille = 0.0004
+vitesse = [-4.19, 0.0, 0.0]   # [m/s]
+frottement = 0.5
+
+[simulation]
+t_final = 2.4e-04          # course 1 mm
+
+[sorties]
+vtk_auto = false

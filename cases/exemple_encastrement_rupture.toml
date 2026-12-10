@@ -1,0 +1,50 @@
+# Cas du solveur SPG (unites SI). Toute cle absente prend sa valeur par defaut :
+# « spg show exemple_encastrement_rupture » affiche le cas complet. Format : docs/etapes/08_logiciel.md
+#
+# Version physiquement raisonnable de « barre encastree dont on pousse le bout
+# lateralement » (fiche 08 §7) : petite barre d'aluminium AVEC plasticite et
+# rupture, bout pousse a 40 m/s. Environ 25 s de calcul en 3D (2560 particules).
+id = "exemple_encastrement_rupture"
+titre = "Barre aluminium encastree, bout pousse lateralement : rotule plastique puis rupture"
+etape = "7b"
+attendu = "eps_p se concentre pres de l'encastrement (rotule plastique), depasse FS = 0.4 vers 0.15 ms, les liens cassent ; vers 0.5 ms la barre est coupee en deux (morceaux = 2)"
+
+[geometrie]
+forme = "boite"
+Lx = 0.02          # 20 mm de long
+Ly = 0.004
+Lz = 0.004         # section 4 x 4 mm
+dx = 0.5e-3
+dx_2d = 0.25e-3
+
+[materiau]
+base = "aluminium_6061T6"
+plasticite = true   # INDISPENSABLE : les bases sont elastiques par defaut, et la rupture demande eps_p > FS
+
+[physique]
+rupture = true      # FS = 0.4, STRETCH = 1.2 (valeurs par defaut, fiche 07b)
+
+[[conditions.cl]]   # encastrement : 1.5 dx a gauche
+axe = "x"
+cote = "min"
+epaisseur_dx = 1.5
+type = "encastre"
+
+[[conditions.cl]]   # bout droit pousse selon y a 40 m/s (cisaillement v / c_s ~ 1 %)
+axe = "x"
+cote = "max"
+epaisseur_dx = 1.5
+type = "vitesse"
+vitesse = [0.0, 40.0, 0.0]
+
+[simulation]
+t_final = 0.6e-3    # le bout s'est deplace de 24 mm
+
+[sorties]
+vtk_intervalle = 2e-5
+mesures = ["morceaux"]
+
+[[reference]]
+mesure = "morceaux"
+minimum = 2
+source = "comportement attendu : la barre casse"

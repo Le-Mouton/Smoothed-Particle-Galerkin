@@ -1,0 +1,132 @@
+# Fraisage de PROFIL en 3D, Al 6061-T6 (fiche 11 § 9) : une fraise a 2 dents droites
+# avance le long d'un bloc et enleve une bande de ae x ap sur son arete superieure.
+# Format : docs/etapes/08_logiciel.md, 09_regions_CL_CI.md, 10_outils_rigides_contact.md
+#
+# Geometrie de la fraise 3D (fiche 11 § 9) : la section des dents (meme profil que
+# l'arete de la coupe orthogonale) est extrudee le long de l'axe e sur une hauteur H.
+#   position c0 = centre de la FACE DE BOUT (plate, sans dents en bout) ;
+#   axe e      = axe de rotation, de la queue vers le bout : le corps va de c0 a c0 - H e ;
+#   ici e = -z : la fraise descend du haut, sa face de bout est a z = 1 mm, donc elle
+#   prend ap = Lz - 1 mm = 2 mm de hauteur dans le bloc (et depasse au-dessus).
+# Placement : AU DEPART la fraise est A COTE du bloc (x < 0), avec un jeu de dx/2 entre
+# la pointe des dents et la face x = 0 : aucune particule dans l'outil (garde-fou).
+# Puis elle avance selon +x (vitesse), centre a y = Ly + R - ae : prise radiale ae = 1 mm.
+# Sens : omega < 0 autour de e = -z, soit sens trigonometrique vu du dessus : du cote
+# du bloc (y bas) la dent va selon +x, dans le sens de l'avance : fraisage en OPPOSITION
+# (la dent entre a epaisseur nulle, comme le cas 2D fraisage_dent_al6061).
+#
+# VITESSES ACCELEREES (a dire avant toute comparaison) : un fraisage reel a 8000 tr/min,
+# fz = 0.1 mm/dent, 2 dents avance a ~27 mm/s ; il faudrait ~1 s de calcul physique
+# pour 27 mm de passe, soit ~1e8 pas de temps a dx = 0.25 mm (pas ~1e-8 s, limite par
+# la vitesse du son, pas par la coupe). On multiplie DONC avance ET rotation par 10 :
+# omega = 8 378 rad/s (80 000 tr/min, vitesse de coupe omega R = 16.8 m/s = 1000 m/min,
+# l'ordre de l'usinage grande vitesse de l'aluminium, au lieu de 1.7 m/s), avance
+# V = 0.267 m/s. L'avance par dent fz = 2 pi V / (2 omega) = 0.1 mm est conservee ;
+# les effets de vitesse de deformation (C = 0.002) et d'inertie sont plus forts.
+# (Essai a x 100, 168 m/s : chocs de 800 N a chaque dent, matiere broyee, calcul
+# arrete a t = 0.62 ms ; fiche 11 § 9.)
+# RESOLUTION GROSSIERE : dx = 0.25 mm (comme le bloc de 32 000 particules de Mathys)
+# est PLUS GRAND que l'epaisseur du copeau (h max = fz sin(psi_sortie) ~ 0.08 mm) :
+# le copeau fait moins d'une particule d'epaisseur. Le resultat est QUALITATIF
+# (la fraise enleve la bande, efforts d'ordre de grandeur) ; pour un copeau resolu,
+# voir les cas 2D (dx = 10 um, h/dx ~ 10).
+# Parametres choisis a priori (aucun recalage) : materiau et methode = coupe 2D.
+id = "fraisage_profil_3d_al6061"
+titre = "Fraisage de profil 3D : fraise 2 dents (D 4 mm), ae 1 mm, ap 2 mm, Al 6061-T6 (vitesses x 10)"
+etape = "11"
+attendu = "la fraise enleve une bande ae x ap = 1 x 2 mm le long de l'arete du bloc ; effort moyen d'ordre Kc ap h_moy ; resultat qualitatif (dx > epaisseur du copeau, vitesses x 10)"
+dimension = 3
+
+[geometrie]
+forme = "boite"
+Lx = 0.006
+Ly = 0.003
+Lz = 0.003
+dx = 0.00025
+
+[materiau]
+base = "aluminium_6061T6"
+# Johnson-Cook : valeurs les plus citees pour l'Al 6061-T6, attribuees a Lesuer, Kay et
+# LeBlanc (LLNL, UCRL-JC-134118 ; citees "Lesuer 2000") ; non verifiees dans la source
+E = 6.89e+10
+nu = 0.33
+rho0 = 2700.0
+plasticite = true
+A = 3.241e+08
+B = 1.138e+08
+n = 0.42
+C = 0.002
+m = 1.34
+eps0_point = 1.0
+T_ambiante = 294.0
+T_fusion = 925.0
+cp = 896.0
+kappa = 167.0
+beta = 0.9
+
+[methode]
+cinematique = "grandes"
+S = 0.2                   # comme les cas 2D de la fiche 11 (stabilite des particules isolees)
+
+[physique]
+rupture = true
+FS = 0.4
+STRETCH = 1.2
+
+[[conditions.region]]
+nom = "fond"
+forme = "tranche"
+axe = "long"
+cote = "min"
+epaisseur_dx = 1.5
+
+[[conditions.region]]
+nom = "dos"               # face y = 0 (opposee a la fraise)
+forme = "tranche"
+axe = "y"
+cote = "min"
+epaisseur_dx = 1.5
+
+[[conditions.region]]
+nom = "bout"              # face x = Lx
+forme = "tranche"
+axe = "x"
+cote = "max"
+epaisseur_dx = 1.5
+
+[[conditions.cl]]
+region = "fond"
+type = "encastre"
+
+[[conditions.cl]]
+region = "dos"
+type = "encastre"
+
+[[conditions.cl]]
+region = "bout"
+type = "encastre"
+
+[[outil]]
+nom = "fraise"
+forme = "fraise"
+position = [-0.00166, 0.004, 0.001]   # centre de la face de bout : y = Ly + R - ae, z = Lz - ap ; x : la pointe
+                                       # des dents passe a dx/2 de la rangee de particules du haut [m]
+axe = "-long"              # e = -z : axe de rotation, de la queue (en haut) vers le bout (en bas)
+rayon = 0.002              # D = 4 mm (rayon a la pointe des dents)
+hauteur = 0.004            # corps de z = 1 a 5 mm (depasse le haut du bloc, z = 3 mm)
+dents = 2
+angle_initial = 0.0
+angle_coupe = 10.0         # comme la coupe orthogonale
+angle_depouille = 7.0
+rayon_bord = 1e-05
+vitesse = [0.267, 0.0, 0.0] # avance x 10 (reel : 26.7 mm/s) [m/s]
+vitesse_rotation = -8377.6   # x 10 (reel : 8000 tr/min = 837.76 rad/s) ; < 0 : opposition (voir l'en-tete)
+frottement = 0.5
+profondeur = 0.0004        # profondeur d'action 0.2 R (une dent) : une particule plus profonde est laissee
+
+[simulation]
+t_final = 8.2e-03          # course 2.2 mm : le centre de la fraise depasse x = 0 de 0.54 mm
+
+[sorties]
+vtk_auto = true
+vtk_intervalle = 4e-04

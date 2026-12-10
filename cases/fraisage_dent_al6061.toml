@@ -1,0 +1,140 @@
+# Passage d'UNE dent de fraise dans l'Al 6061-T6 (fiche 11, etape B vers le fraisage).
+# Format : docs/etapes/08_logiciel.md, 09_regions_CL_CI.md, 10_outils_rigides_contact.md
+#
+# 2D = deformations planes : une tranche de la fraise, perpendiculaire a son axe
+# (efforts en N/m de hauteur de coupe ap).
+# Conditions de Wu, Wu et Hu (LS-DYNA Users Conference 2018, § 4) :
+#   fraise rigide de diametre 10 mm, 8000 tr/min (omega = 837.76 rad/s),
+#   avance 3000 mm/min = 50 mm/s, prise radiale ae = 1 mm, frottement mu = 0.5,
+#   Al 6061-T6 (Johnson-Cook), rupture par liens FS = 0.4.
+# HYPOTHESES (l'article ne les donne pas) : 2 dents (avance par dent fz = 0.1875 mm),
+#   dents de meme profil que l'arete de la coupe orthogonale (gamma 10 deg, alpha 7 deg,
+#   r_beta 10 um), fraisage en OPPOSITION (rotation dans le sens trigonometrique,
+#   avance selon +x : la dent entre en bas a epaisseur nulle et sort en haut a
+#   h_max = fz sin(36.9 deg) = 0.1125 mm).
+# Piece : seulement la zone engagee (3.6 x 1.6 mm), encastree en bas et sur les
+# cotes. La matiere deja enlevee par la dent precedente (disque de rayon R centre
+# fz en arriere) est retiree des la generation (geometrie.enlever) : la surface de
+# depart est l'arc laisse par la dent precedente, d'ou h(psi) ~ fz sin(psi).
+# Une seule passe de dent : de psi = 5 a 41 deg. L'entree (psi < 6 deg, h < 2 dx =
+# 0.02 mm) n'est PAS simulee : sous 2 dx d'epaisseur, la dent ecrase une couche de
+# particules au lieu de la couper (calcul arrete, det F < 0, a dx = 20 um). Cette
+# matiere est retiree des la generation (region "entree") : la dent attaque une
+# marche d'epaisseur h0 = fz sin 6 deg = 0.0196 mm.
+id = "fraisage_dent_al6061"
+titre = "Fraisage 2D : une dent de fraise (D 10 mm, 8000 tr/min, ae 1 mm) dans l'Al 6061-T6"
+etape = "11"
+attendu = "copeau en virgule : epaisseur faible a l'entree (en bas, 0.02 mm), maximale a la sortie (en haut) ; l'effort de coupe Fc suit Kc x h(psi), h = fz sin(psi)"
+dimension = 2
+
+[geometrie]
+forme = "boite"
+Lx = 0.003
+Ly = 0.0013
+Lz = 0.0013
+dx = 1e-05
+enlever = ["deja_coupe", "entree"]
+
+[materiau]
+base = "aluminium_6061T6"
+# Johnson-Cook : valeurs les plus citees pour l'Al 6061-T6, attribuees a Lesuer, Kay et
+# LeBlanc (LLNL, UCRL-JC-134118 ; citees "Lesuer 2000") ; non verifiees dans la source
+E = 6.89e+10
+nu = 0.33
+rho0 = 2700.0
+plasticite = true
+A = 3.241e+08
+B = 1.138e+08
+n = 0.42
+C = 0.002
+m = 1.34
+eps0_point = 1.0
+T_ambiante = 294.0
+T_fusion = 925.0
+cp = 896.0
+kappa = 167.0
+beta = 0.9
+
+[methode]
+cinematique = "grandes"
+# Pas de temps : S = 0.2 au lieu de 0.4 (defaut). Les particules du copeau qui ont perdu
+# des voisins (liens rompus, voisins partis) ont des gradients RK plus grands : leur pas
+# stable est plus petit. Avec S = 0.4, une oscillation y croit d'un pas sur l'autre
+# (Delta eps = 0.2, 0.4, 0.6 en 3 pas, energie creee) ; avec S = 0.2, plus rien.
+# Raison de stabilite seulement (fiche 11 § 6), pas un recalage sur un resultat.
+S = 0.2
+
+[physique]
+rupture = true
+FS = 0.4
+STRETCH = 1.2
+
+[[conditions.region]]
+nom = "deja_coupe"        # matiere enlevee par la dent precedente
+forme = "sphere"          # disque en 2D
+centre = [-0.0004875, 0.0053, 0.0]   # centre de la fraise fz = 0.1875 mm plus tot [m]
+rayon = 0.005
+
+[[conditions.region]]
+nom = "entree"            # copeau d'epaisseur < 2 dx (psi < 6 deg) : non simule, voir l'en-tete
+forme = "sphere"
+centre = [-0.0003, 0.0053, 0.0]   # cercle de la dent ACTUELLE au depart
+rayon = 0.005
+et = ["avant_psi0"]
+
+[[conditions.region]]
+nom = "avant_psi0"        # x < x(psi = 6 deg) = -0.3 + 5 sin 6 deg = 0.2226 mm
+forme = "demi_espace"
+point = [0.0002226, 0.0, 0.0]
+normale = [-1.0, 0.0, 0.0]
+
+[[conditions.region]]
+nom = "fond"
+forme = "tranche"
+axe = "long"
+cote = "min"
+epaisseur_dx = 1.5
+
+[[conditions.region]]
+nom = "cotes"
+forme = "tranche"
+axe = "x"
+cote = "min"
+epaisseur_dx = 1.5
+ou = ["cote_droit"]
+
+[[conditions.region]]
+nom = "cote_droit"
+forme = "tranche"
+axe = "x"
+cote = "max"
+epaisseur_dx = 1.5
+
+[[conditions.cl]]
+region = "fond"
+type = "encastre"
+
+[[conditions.cl]]
+region = "cotes"
+type = "encastre"
+
+[[outil]]
+nom = "fraise"
+forme = "fraise"
+position = [-0.0003, 0.0053, 0.0]   # centre : 4 mm au-dessus du haut de la piece (R - ae) [m]
+axe = "x"                  # sens de l'avance (la course = avance)
+rayon = 0.005              # D = 10 mm
+dents = 2                  # hypothese
+angle_initial = -85.0      # dent 1 a psi = 5 deg (juste avant l'entree a 6 deg) [degres]
+angle_coupe = 10.0         # hypothese (= coupe orthogonale)
+angle_depouille = 7.0      # hypothese
+rayon_bord = 1e-05         # hypothese
+vitesse = [0.05, 0.0, 0.0] # avance 50 mm/s [m/s]
+vitesse_rotation = 837.758 # 8000 tr/min [rad/s], sens trigonometrique : opposition
+frottement = 0.5
+
+[simulation]
+t_final = 7.5e-04          # 36 deg de rotation : psi de 5 a 41 deg
+
+[sorties]
+vtk_auto = false
